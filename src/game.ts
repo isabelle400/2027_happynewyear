@@ -78,7 +78,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
   [12,3,0,3,-2.55,5.25,.55],[3,5,1,1,2.65,4.65,-.62],[7,0,3,2,-6.2,1,1.45],[1,2,5,0,-4.8,1.35,-1.8],
   [8,3,3,1,4.6,-1,2.2],[4,1,2,1,5.7,-1.4,-1.2],[15,1,0,3,1,-4.6,-.3],[10,4,5,0,-2,-8,.2],
   [9,1,0,2,6.6,5,0],[13,4,2,3,-9.2,4,1],[17,1,5,2,19,16,1],[0,2,4,1,-21,-18,0],
-  [16,3,2,1,20,-18,.4],[5,1,2,0,-21,13,1.4],[14,2,5,1,-1,17,0],[11,0,1,2,1.4,18,0]
+  [16,3,2,1,20,-18,.4],[5,1,2,0,-21,13,1.4],[14,2,5,1,-4.8,17,0],[11,0,1,2,4.65,18,0]
  ].map(([body,hat,coat,face,x,z,a],i)=>({body,hat,coat,face,x,z,a,name:'',id:'local'+i}))
  const sheep:{actor:ReturnType<typeof createSheep>,shade:T.Mesh}[]=[]
  const trail=[[19,14],[13,13],[7,10],[3.7,7],[3.2,4.9],[1.5,2.4],[-.5,2.8],[-2,5],[-.5,8.2],[2.5,10.5],[10,13],[18,16],[22,17],[23,13]]
@@ -91,13 +91,13 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
      }
    }
    sheep.forEach(({actor,shade},i)=>{
-     const u=(1.125+sec/(i<3?40:46)-i*.043+(i>=3?.72:0))%1
+     const u=(1.224+sec/(i<3?43:46)-i*.036+(i>=3?.62:0))%1
      const point=curve.getPoint(u),dir=curve.getTangent(u)
      actor.root.position.copy(point)
      actor.root.rotation.y=Math.atan2(dir.x,dir.z)
      actor.root.scale.setScalar(ease(sec*1.7-i*.23))
      shade.position.set(point.x,.04,point.z)
-     actor.update(t+i*.35,true,sec<12)
+     inView(actor.root,shade);actor.update(t+i*.35,true,sec<12)
    })
  }
  function jump(){if(!flags.paused&&hop<=0)vy=5.2}
@@ -106,7 +106,9 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
  function stop(){pressed.clear();stick.x=stick.z=0;walkTo=null;pointer=null}
  window.addEventListener('blur',stop,{signal})
  window.addEventListener('keydown',e=>{
-   if(flags.paused||e.metaKey||e.ctrlKey||e.altKey||!keys.includes(e.code)||/INPUT|TEXTAREA|BUTTON/.test((e.target as HTMLElement)?.tagName))return
+   if(flags.paused||e.metaKey||e.ctrlKey||e.altKey||e.isComposing||!keys.includes(e.code))return
+   const target=e.target as HTMLElement
+   if(target?.closest?.('input, textarea, select, [contenteditable]')||(e.code==='Space'&&target?.closest?.('button')))return
    e.preventDefault();pressed.add(e.code)
    if(e.code==='Space'&&!e.repeat)jump()
    if(e.code==='KeyE')wave()
@@ -166,17 +168,27 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
  function aim(show:number){
    camera.fov=portrait?66:54
    camera.updateProjectionMatrix()
-   let d=(portrait?9.2:4.72)*zoom+show*2.1
-   const tilt=mix(pitch-(portrait?.075:0),-.14,show)
+   let d=mix((portrait?9.2:4.72)*zoom,portrait?11.5:7.38,show)
+   const tilt=mix(pitch-(portrait?.075:0),portrait?-.22:-.325,show)
    back.set(Math.sin(yaw),0,Math.cos(yaw))
    for(let q=.65;q<d;q+=.33){
      hit.set(me.x,0,me.z).addScaledVector(back,q)
      if(village.blocked(hit.x,hit.z)){d=Math.max(1.26,q-.3);break}
    }
-   target.set(me.x,(portrait?2.83:1.84)+show*.58,me.z)
+   target.set(me.x,(portrait?2.83:1.84)+show*(portrait?.83:1.27),me.z)
    camera.position.copy(target).addScaledVector(back,d*Math.cos(tilt))
    camera.position.y=Math.max(.73,target.y+d*Math.sin(tilt))
    camera.lookAt(target);camera.updateMatrixWorld()
+ }
+ // Keep the line of sight to the local avatar clear in a crowded plaza.
+ function inView(root:T.Object3D,shadow:T.Mesh){
+   const x=root.position.x-me.x,z=root.position.z-me.z
+   const behind=x*back.x+z*back.z
+   const side=Math.abs(x*back.z-z*back.x)
+   const close=Math.hypot(root.position.x-camera.position.x,root.position.z-camera.position.z)
+   const hidden=(behind>.12&&side<.75)||(behind>0&&close<1.6)
+   shadow.visible=root.visible=!hidden
+   return !hidden
  }
  function mark(m:Model,id:string,p:Profile,dist:number,friend=false){
     const tag=m.tag
@@ -231,7 +243,8 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
       root.rotation.y+=shortest(p.a-root.rotation.y)*(1-Math.exp(-12*dt))
       m.avatar.update(t+i,mov>.08,p.wave)
       m.shadow.position.set(root.position.x,.047,root.position.z)
-      mark(m,p.id,p,dist,p.friend)
+      if(inView(root,m.shadow))mark(m,p.id,p,dist,p.friend)
+      else m.tag.hidden=true
     }
     for(let i=0;i<locals.length;i++){
       const p=locals[i]
@@ -246,7 +259,7 @@ export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:
       if(!village.blocked(x,z))root.position.set(x,0,z)
       root.rotation.y=walk?u+Math.PI/2:p.a+Math.sin(t*.71+i)*.16
       m.avatar.update(t+i,walk,(t+i*2.1)%10<2.2)
-      m.shadow.position.set(root.position.x,.04,root.position.z);m.tag.hidden=true
+      m.shadow.position.set(root.position.x,.04,root.position.z);inView(root,m.shadow);m.tag.hidden=true
     }
     for(const [id,m] of models)if(id!=='me'&&!castPlaced.has(id)){remove(m);models.delete(id)}
     herd(sec,t);village.update(t,now,dt);fest.update(t,dt,sec,flags.reduced);tickSound(sec)

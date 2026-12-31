@@ -92,7 +92,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
      if(e.key==='Escape'){
        openChat(false);setPhoto('');setPanel(null);select('');return
      }
-     if(e.key==='Enter'&&!blocked&&!quiet){e.preventDefault();openChat(true)}
+     if(e.key==='Enter'&&!blocked&&!quiet&&!(e.target as HTMLElement)?.closest?.('button')){e.preventDefault();openChat(true)}
    }
    window.addEventListener('keydown',key)
    return ()=>window.removeEventListener('keydown',key)

@@ -16,7 +16,7 @@ export function random(seed: number) {
 
 const rng = random(2027)
 const peaks = [0, 0.17, 0.55, 0.9, 1.16, 1.6, 2, 2.22, 2.58]
-for (let t = 3; t < 55; t += 0.37 + rng() * 0.34) peaks.push(t)
+for (let t = 3; t < 55; t += (t<17 ? 0.225 : 0.37) + rng() * (t<17 ? 0.126 : 0.34)) peaks.push(t)
 for (let t = 55.3; t < 60; t += 0.27) peaks.push(t)
 
 const score = peaks.map((peak, id) => ({ id, peak }))

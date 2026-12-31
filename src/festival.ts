@@ -54,12 +54,12 @@ const burstVertex = /* glsl */ `
       float twinkle = mix(.42, 1.1, pulse);
       float heat = 1. - smoothstep(.58 + spice * .40, 1.4 + spice * .96, t);
       float core = 1. - step(.0001, tail);
-      intensity = heat * mix(.31, 1., core) * twinkle * pow(1.0 - tail, 1.4);
+      intensity = heat * mix(.58, 1.26, core) * twinkle * pow(1.0 - tail, 1.4);
       col = mix(tint, vec3(1.,.69,.27), smoothstep(.5, 1.8, t) * .72);
       col = mix(col, vec3(1.,.94,.75), core * .43 + .23 * (1. - expansion));
       if (style > 1.5 && spice < .30) col = vec3(1.,.88,.42);
       size = (4.2 + 5. * core + 3. * spice) * (1. - .55 * tail) * (.8 + .4 * pulse);
-      intensity *= smoothstep(.015, .10, t);
+      intensity *= 1.48 * smoothstep(.015, .10, t);
     } else if (type < 1.5) {
       // The initial flash and a softer halo of lingering coloured smoke.
       size = 152. + 206. * min(1., max(0., t));
@@ -225,12 +225,12 @@ const letterVertex = /* glsl */ `
     float progress = smoothstep(1.22 + .28 * key, 2.02 + .12 * flicker, a);
     float fall = max(0., a - 14.63 - .78 * flicker);
     float heat = mix(.76, .68 + .32 * sin(a * (4. + 4. * speed) + key * 211.), motion);
-    float cap = min(.109, .146 * aspect);
+    float cap = min(.098, .135 * aspect);
     float w = min(.104, .108 * aspect);
     vec3 p = position;
     p.xy += .007 * motion * dust * vec2(sin(a * 1.8 + 67. * flicker), cos(a * 1.54 + 57. * key));
     p.xy *= vec2(w,cap);
-    p.y += .258;
+    p.y += .293;
     p.z *= cap;
     vec3 source = vec3(.15 * sign(position.x), -.03, .15 + .05 * key);
     p = mix(source,p,mix(1.,progress,motion));
@@ -318,7 +318,7 @@ function snowField() {
         opacity *= smoothstep(0.,.5,point.y) * (1. - smoothstep(16.,19.,point.y));
         vec4 eye = viewMatrix * vec4(point,1.);
         float distanceZ = -eye.z;
-        opacity *= smoothstep(.62,2.0,distanceZ) * (.36 + .43 * position.y);
+        opacity *= smoothstep(.62,2.0,distanceZ) * (.42 + .48 * position.y);
         gl_Position = projectionMatrix * eye;
         gl_PointSize = clamp((.018 + position.x * .037) * pixels / max(.5,distanceZ),1.5,16.);
       }
@@ -364,7 +364,9 @@ function layout(shot: Shell, aspect: number, material: THREE.ShaderMaterial) {
     ;[x,y,r,color] = opening[id]
     x = Math.sign(x) * Math.min(.435, Math.abs(x) * Math.min(1.4, Math.max(1., 1.6/aspect)))
   } else if (title) {
-    x = sign * (.31 + .104 * next())
+    x = sign * (.29 + .118 * next())
+    y = .095 + .19 * next()
+    r *= 1.13
     if (xLimit > .30) {
       x = sign * (.24 + next() * .16)
       y = id % 3 === 0 ? .075 : .417

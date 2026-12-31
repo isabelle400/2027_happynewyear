@@ -1,7 +1,7 @@
 import {lazy,Suspense,useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
 import {ArrowRight,ChevronRight,Volume2,VolumeX,UserRoundPlus, X,Clock3} from 'lucide-react'
-import {initial,validProfile,type Profile} from './model'
+import {initial,midnight,validProfile,type Profile} from './model'
 import {inviteCode} from './link'
 import {enableSound} from './fx'
 import './style.css'
@@ -18,6 +18,8 @@ function saved(){
 }
 function App(){
  const [profile,setProfile]=useState(saved)
+ const [after,setAfter]=useState(Date.now()>=midnight)
+ useEffect(()=>{const i=setInterval(()=>setAfter(Date.now()>=midnight),1000);return ()=>clearInterval(i)},[])
  const [mode,setMode]=useState<'start'|'wardrobe'|'village'>('start')
  const [sound,setSound]=useState(false)
  const [invite,showInvite]=useState(false)
@@ -44,8 +46,8 @@ function App(){
     <section className="invite">
       <div className="event-date"><img src="/clock.svg" alt=""/>2026. 12. 31 <ArrowRight/> 2027. 01. 01</div>
       <h1>열두시 마을</h1>
-      <h2>올해의 마지막 눈길을 함께 걸어요.</h2>
-      <p>한국 시간 밤 12시, 시계탑 위로 불꽃이 피어납니다.</p>
+      <h2>{after?'2027년, 새해 복 많이 받으세요!':'올해의 마지막 눈길을 함께 걸어요.'}</h2>
+      <p>{after?'마을을 뛰어다니는 붉은 양들을 만나보세요.':'한국 시간 밤 12시, 시계탑 위로 불꽃이 피어납니다.'}</p>
       <div className="launch">
         <button className="cta" onClick={()=>setMode('wardrobe')}>{profile.name?'내 캐릭터로 입장':'내 캐릭터 만들기'}<ChevronRight/></button>
         <button className="subpill" onClick={()=>{setEntry(team);setError('');showInvite(true)}}><UserRoundPlus/>{team?'모임 코드  '+team:'초대 코드로 만나기'}</button>

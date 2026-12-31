@@ -102,7 +102,8 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
   window.addEventListener('blur',stop,{signal})
   window.addEventListener('keydown',e=>{
     if(flags.paused||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return
-    if((e.target as HTMLElement)?.closest('input, textarea, select, button, [contenteditable]'))return
+    const target=e.target as HTMLElement
+    if(target?.closest?.('input, textarea, select, [contenteditable]')||(e.code==='Space'&&target?.closest?.('button')))return
     if(!['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE'].includes(e.code))return
     keys.add(e.code)
     e.preventDefault()
