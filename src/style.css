@@ -38,6 +38,12 @@ button svg,a svg{flex-shrink:0}
 .circle{width:clamp(42px,3.65vw,62px);aspect-ratio:1}
 .circle svg{width:53%;height:53%}
 .intro-mute{position:absolute;top:max(env(safe-area-inset-top),3.75vh);right:2.7vw}
+.credit{display:inline-flex;align-items:center;gap:.32em;font:500 14px/1.25 Fredoka,sans-serif;white-space:nowrap;text-decoration:none}
+.credit svg{width:1.12em;height:1.12em;margin-left:.1em}
+.credit strong{font-weight:600}
+.credit:hover strong,.credit:focus-visible strong{text-decoration:underline;text-underline-offset:3px}
+.intro>.credit,.plaza>.credit{position:absolute;z-index:6;right:max(2.3vw,16px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 4px);color:#fffaf0;font-size:clamp(12px,1vw,15px);padding:4px 0;filter:drop-shadow(0 1px 2px #071236) drop-shadow(0 0 3px #07123699)}
+.intro>.credit{bottom:calc(env(safe-area-inset-bottom) + clamp(6px,1.8dvh,24px));font-size:clamp(13px,1.1vw,16px)}
 .scrim,.load{display:grid;place-items:center}
 .scrim{position:fixed;inset:0;z-index:35;padding:16px;background:#060f2e80;backdrop-filter:blur(6px)}
 .paper{position:relative;max-height:calc(100dvh - 32px);overflow:auto;background:var(--milk);color:var(--ink);box-shadow:0 7px #142244aa,0 19px 55px #080f3355;border-radius:30px;padding:34px;width:min(445px,100%);text-shadow:none}
@@ -72,6 +78,8 @@ button svg,a svg{flex-shrink:0}
 @media(max-aspect-ratio:0.68/1){.intro-bg{top:34%;bottom:13%;background-size:auto 100%;background-position:92% center}}
 @media(max-aspect-ratio:0.53/1){.intro-bg{top:36%;bottom:16%;background-position:94% center}}
 @media(max-height:600px) and (orientation:landscape){.invite{font-size:min(1.11vw,1.88dvh)}.launch .subpill,.invite p{font-size:max(12px,1.5em)}}
-@media(max-width:520px){.paper{padding:26px 22px}.paper h2{font-size:26px}.cross{top:17px;right:17px}}
+@media(max-width:520px){.paper{padding:26px 22px}.paper h2{font-size:26px}.cross{top:17px;right:17px}
+.invite{bottom:calc(env(safe-area-inset-bottom) + max(42px,5dvh))}
+.intro>.credit{bottom:calc(env(safe-area-inset-bottom) + 6px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 

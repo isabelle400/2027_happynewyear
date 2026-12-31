@@ -1,6 +1,8 @@
 import {useCallback,useEffect,useRef,useState,type PointerEvent,type ReactNode} from 'react'
 import {ArrowUpFromLine,Camera,Check,ChevronRight,Clock3,Copy,Hand,LogOut,Map as MapIcon,MapPin,MessageCircle,Send,Settings,Shirt,Smile,Users,Volume2,VolumeX,X,ChevronDown,Ellipsis,RotateCcw} from 'lucide-react'
 import Wardrobe from './Wardrobe'
+import Credit from './Credit'
+import Welcome,{firstVisit} from './Welcome'
 import {type Profile,type Message,places,midnight,catalogs,timeText,distance} from './model'
 import {type Connection,VillageLink} from './link'
 import {startGame,type Game} from './game'
@@ -34,6 +36,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
  const flags=useRef({paused:false,reduced,labels:true,free:false,low})
  const log=useRef<HTMLDivElement>(null),input=useRef<HTMLInputElement>(null)
  const [hint,showHint]=useState(true)
+ const [welcome,setWelcome]=useState(firstVisit)
  const [ready,setReady]=useState(false)
  const announce=useCallback((s:string)=>{
    clearTimeout(timer.current);setToast(s)
@@ -53,9 +56,14 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
      places.forEach((a,i)=>{const d=distance(n.position,a);if(d<best){place=i;best=d}})
      setCurrent(place)
    }
-   const it=window.setInterval(update,200),tip=window.setTimeout(()=>showHint(false),7500)
-   return ()=>{clearInterval(it);clearTimeout(timer.current);clearTimeout(tip);n.close()}
+   const it=window.setInterval(update,200)
+   return ()=>{clearInterval(it);clearTimeout(timer.current);n.close()}
  },[])
+ useEffect(()=>{
+   if(welcome)return
+   const tip=window.setTimeout(()=>showHint(false),7500)
+   return ()=>clearTimeout(tip)
+ },[welcome])
  useEffect(()=>{
    const el=host.current!
    let pending=true
@@ -79,7 +87,8 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
  const countdown=phase>=-10000&&phase<0
  const showing=phase>=0&&phase<30000
  const quiet=(countdown||showing)&&!free
- const blocked=!!(panel||photo||chat)
+ useEffect(()=>{if(countdown||showing)setWelcome(false)},[countdown,showing])
+ const blocked=!!(panel||photo||chat||welcome)
  flags.current.paused=blocked||conn.s==='waiting'
  flags.current.reduced=reduced
  flags.current.labels=!quiet&&!photo
@@ -163,7 +172,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
      <button onClick={snap}><span><Camera/></span>사진</button>
      <button onClick={()=>engine.current?.jump()}><span><ArrowUpFromLine/></span>점프</button>
     </nav>
-    {hint&&!light&&<aside className="hint"><span>WASD 또는 방향키로 걷기　·　드래그로 둘러보기</span><b>왼쪽 스틱으로 걷고 화면을 밀어 둘러보세요</b></aside>}
+    {hint&&!light&&!welcome&&<aside className="hint"><span>WASD 또는 방향키로 걷기　·　드래그로 둘러보기</span><b>왼쪽 스틱으로 걷고 화면을 밀어 둘러보세요</b></aside>}
    </>}
    {chat&&<section className="chatbox">
     <header><button className={!party?'chosen':''} onClick={()=>inParty(false)}>근처</button><button className={party?'chosen':''} onClick={()=>inParty(true)}>모임 {friends.length+1}</button><button className="fold" aria-label="대화 접기" onClick={()=>openChat(false)}><ChevronDown/></button></header>
@@ -178,6 +187,8 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
     <div className="say"><input ref={input} aria-label="메시지" placeholder={party?'친구에게 말하기':'근처에 말하기'} maxLength={80} autoComplete="off" onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();chatSend()}}}/><button aria-label="보내기" onClick={chatSend}><Send size={22}/></button></div>
    </section>}
   </>}
+  {welcome&&ready&&!quiet&&<Welcome after={phase>=0} close={()=>setWelcome(false)}/>}
+  {!welcome&&!chat&&<Credit/>}
   {quiet&&<button className="circle corner" aria-label="소리" onClick={toggle}>{sound?<Volume2/>:<VolumeX/>}</button>}
   {quiet&&<div className="watch"><button className="subpill" onClick={()=>freeView(true)}>자유 시점으로</button>{showing&&<button className="circle" onClick={snap} aria-label="불꽃 사진"><Camera/></button>}</div>}
   {conn.s==='waiting'&&<div className="queue">광장이 가득 찼어요. 관람하면서 기다려 주세요. · 대기 {conn.n}번째</div>}

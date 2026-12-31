@@ -4,6 +4,7 @@ import {ArrowRight,ChevronRight,Volume2,VolumeX,UserRoundPlus, X,Clock3} from 'l
 import {initial,midnight,validProfile,type Profile} from './model'
 import {inviteCode} from './link'
 import {enableSound} from './fx'
+import Credit from './Credit'
 import './style.css'
 
 const Wardrobe=lazy(()=>import('./Wardrobe'))
@@ -53,6 +54,7 @@ function App(){
         <button className="subpill" onClick={()=>{setEntry(team);setError('');showInvite(true)}}><UserRoundPlus/>{team?'모임 코드  '+team:'초대 코드로 만나기'}</button>
       </div>
     </section>
+    <Credit/>
     {invite&&<div className="scrim" onKeyDown={e=>e.key==='Escape'&&showInvite(false)} onClick={e=>e.target===e.currentTarget&&showInvite(false)}>
       <form className="paper" onSubmit={e=>{
          e.preventDefault()
