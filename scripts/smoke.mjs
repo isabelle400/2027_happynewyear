@@ -1,17 +1,26 @@
 import {WebSocket} from 'ws'
 import assert from 'node:assert/strict'
+import {unpackPlayer} from '../src/model.ts'
 const base=process.argv[2]||'http://127.0.0.1:5173'
+const code=crypto.randomUUID().slice(0,8).toUpperCase()
 const sessions=[],rooms=[],saw=new Set(),start=Date.now()
 let sent=0
 function test(i){
  const socket=new WebSocket(base.replace(/^http/,'ws')+'/api/ws',{origin:base})
  sessions.push(socket)
  socket.on('error',e=>{console.error(e.message);process.exitCode=1})
- socket.on('open',()=>socket.send(JSON.stringify({t:'hello',code:'TEST2027',profile:{name:i?'검증❄️':'겨울 🌲',body:i?12:6,hat:1,coat:3,face:2},position:{x:i,z:7,a:0,h:0,wave:false},follow:true})))
+ socket.on('open',()=>socket.send(JSON.stringify({t:'hello',code,compact:i===0,profile:{name:i?'검증❄️':'겨울 🌲',body:i?12:6,hat:1,coat:3,face:2},position:{x:i,z:7,a:0,h:0,wave:false},follow:true})))
  socket.on('message',raw=>{
    const m=JSON.parse(raw.toString())
+   if(m.t==='state' && m.players.length){
+      assert.equal(Array.isArray(m.players[0]),i===0,'expected negotiated state format')
+      m.players=m.players.map(unpackPlayer)
+   }
    if(m.t==='join'){rooms[i]=m.id;console.log(i,'joined',Date.now()-start)}
    if(m.t==='state'&&rooms[1-i]&&m.players.some(g=>g.id===rooms[1-i]&&g.friend)){
+     const other=m.players.find(g=>g.id===rooms[1-i])
+     assert.equal(other.body,i?6:12)
+     assert.equal(other.name,i?'겨울 🌲':'검증❄️')
      saw.add(i)
      if(i===1&&saw.size===2&&!sent){
         sent=Date.now()

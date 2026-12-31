@@ -1,4 +1,4 @@
-import {spawn,type Message,type Player,type Position,type Profile} from './model'
+import {spawn,unpackPlayer,type Message,type Player,type Position,type Profile} from './model'
 export type Connection='joining'|'live'|'offline'|'waiting'|'slow'
 export type Callbacks={
  status:(s:Connection,count:number)=>void
@@ -35,12 +35,28 @@ export class VillageLink{
    this.open()
    document.addEventListener('visibilitychange',this.wake)
    window.addEventListener('online',this.wake)
+   window.addEventListener('pagehide',this.leavePage)
+   window.addEventListener('pageshow',this.returnPage)
    this.heartbeat=window.setInterval(()=>{
+     if(!this.active)return
+     for(const [id,bubble] of this.bubbles)if(bubble.end<performance.now())this.bubbles.delete(id)
      if(performance.now()-this.lastPacket>14000)this.socket?.close()
      else this.ping()
    },4000)
  }
  private ping=()=>{this.send({t:'ping',at:performance.now()})}
+ private leavePage=()=>{
+   this.active=false;this.joined=false
+   clearTimeout(this.reconnect)
+   this.socket?.close()
+   this.socket=undefined
+ }
+ private returnPage=()=>{
+   if(this.active)return
+   this.active=true;this.players=[];this.best=Infinity
+   this.status('joining',0)
+   this.open()
+ }
  private wake=()=>{
    if(document.hidden)return
    this.best=Infinity
@@ -56,7 +72,7 @@ export class VillageLink{
    const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/ws')
    this.socket=ws;this.lastPacket=performance.now()
    ws.onopen=()=>{
-     this.send({t:'hello',code:this.code,profile:this.profile,position:this.position,follow:this.follow})
+     this.send({t:'hello',compact:true,code:this.code,profile:this.profile,position:this.position,follow:this.follow})
      this.ping()
    }
    ws.onmessage=e=>{
@@ -77,13 +93,13 @@ export class VillageLink{
      }
      if(m.t==='clock'){
        const now=performance.now(),rtt=now-m.at
-       if(rtt<this.best||now-this.syncAge>30000){
+       if(rtt>=0&&rtt<2000&&(rtt<this.best||now-this.syncAge>30000)){
          this.offset=m.now+(rtt/2)-now
          this.best=rtt;this.syncAge=now
        }
      }
      if(m.t==='state'){
-       this.players=m.players.filter((p:Player)=>!this.blocked.has(p.id))
+       this.players=m.players.map(unpackPlayer).filter((p:Player)=>!this.blocked.has(p.id))
        this.status(m.slow?'slow':'live',m.count)
      }
      if(m.t==='slow')this.status('slow')
@@ -114,10 +130,11 @@ export class VillageLink{
  }
  move(){if(this.joined)this.send({t:'move',...this.position})}
  close(){
-   this.active=false
-   clearInterval(this.heartbeat);clearTimeout(this.reconnect)
+   this.leavePage()
+   clearInterval(this.heartbeat)
    window.removeEventListener('online',this.wake)
+   window.removeEventListener('pagehide',this.leavePage)
+   window.removeEventListener('pageshow',this.returnPage)
    document.removeEventListener('visibilitychange',this.wake)
-   this.socket?.close()
  }
 }

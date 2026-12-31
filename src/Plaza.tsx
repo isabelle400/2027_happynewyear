@@ -101,12 +101,31 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
      if(e.key==='Escape'){
        openChat(false);setPhoto('');setPanel(null);select('');return
      }
-     if(e.key==='Enter'&&!blocked&&!quiet&&!(e.target as HTMLElement)?.closest?.('button')){e.preventDefault();openChat(true)}
+     if(e.key==='Enter'&&!blocked&&!quiet&&!(e.target as HTMLElement)?.closest?.('button,a,input,textarea,select')){e.preventDefault();openChat(true)}
    }
    window.addEventListener('keydown',key)
    return ()=>window.removeEventListener('keydown',key)
  },[blocked,quiet])
- useEffect(()=>{if(chat){input.current?.focus();if(log.current)log.current.scrollTop=log.current.scrollHeight}},[chat,party,msgs])
+ useEffect(()=>{
+   if(!chat)return
+   input.current?.focus({preventScroll:true})
+   const viewport=window.visualViewport
+   if(!viewport)return
+   const box=input.current?.closest<HTMLElement>('.chatbox')
+   const fit=()=>{
+     if(!box)return
+     box.style.setProperty('--keyboard',Math.max(0,innerHeight-viewport.height-viewport.offsetTop)+'px')
+     box.style.setProperty('--visible',viewport.height+'px')
+   }
+   fit()
+   viewport.addEventListener('resize',fit)
+   viewport.addEventListener('scroll',fit)
+   return ()=>{
+     viewport.removeEventListener('resize',fit)
+     viewport.removeEventListener('scroll',fit)
+   }
+ },[chat,party])
+ useEffect(()=>{if(chat&&log.current)log.current.scrollTop=log.current.scrollHeight},[chat,party,msgs])
  useEffect(()=>()=>{if(photo)URL.revokeObjectURL(photo)},[photo])
  const save=(p:Profile)=>{store(p);net.current?.edit(p);setPanel(null)}
  const close=()=>setPanel(null)
@@ -149,7 +168,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
   <div className="world" ref={host}/>
   {!ready&&<div className="load"><Clock3/><p>눈길을 열고 있어요</p></div>}
   <div className="vignette"/>
-  {!showing&&<div className={'remaining '+(countdown?'last':'')}><strong>{phase>=0?'새해 복 많이 받으세요!':'2027년까지'}</strong>
+  {!showing&&<div className={'remaining'+(light?' on-map':'')+(countdown?' last':'')}><strong>{phase>=0?'새해 복 많이 받으세요!':'2027년까지'}</strong>
    <div>{countdown?Math.ceil(-phase/1000):timeText(-phase)}</div></div>}
   {showing&&<div className="newdate"><img src="/clock.svg" alt=""/> 2027. 01. 01</div>}
   {!quiet&&<>
@@ -160,7 +179,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
      <button aria-label="설정" className="circle" onClick={()=>setPanel('settings')}><Settings/></button>
    </div>
    {!chat&&<>
-    <button className="chat-fold" onClick={()=>openChat(true)}>
+    <button className="chat-fold" aria-label={party?'모임 대화':'근처 대화'} onClick={()=>openChat(true)}>
      <span><MessageCircle/> {party?'모임 대화':'근처 대화'} <ChevronRight/></span>
      <small>{rows.length?<bdi>{rows.at(-1)?.name}　{rows.at(-1)?.text}</bdi>:'메시지 입력'}<kbd>Enter</kbd></small>
     </button>
@@ -184,7 +203,7 @@ export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
       {selected===m.id&&<div className="mod"><button onClick={()=>{net.current?.mute(m.from,true);select('');announce('이웃을 차단했어요.')}}>차단</button><button onClick={()=>{net.current?.send({t:'report',id:m.id});select('')}}>신고</button></div>}
      </div>)}
     </div>
-    <div className="say"><input ref={input} aria-label="메시지" placeholder={party?'친구에게 말하기':'근처에 말하기'} maxLength={80} autoComplete="off" onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();chatSend()}}}/><button aria-label="보내기" onClick={chatSend}><Send size={22}/></button></div>
+    <div className="say"><input ref={input} aria-label="메시지" enterKeyHint="send" placeholder={party?'친구에게 말하기':'근처에 말하기'} maxLength={80} autoComplete="off" onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();chatSend()}}}/><button aria-label="보내기" onClick={chatSend}><Send size={22}/></button></div>
    </section>}
   </>}
   {welcome&&ready&&!quiet&&<Welcome after={phase>=0} close={()=>setWelcome(false)}/>}

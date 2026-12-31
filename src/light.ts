@@ -1,6 +1,7 @@
 import type { Game } from './game'
 import type { VillageLink } from './link'
 import { tickSound } from './fx'
+import { eachShell, life, random } from './festivalTiming'
 import { catalogs, distance, midnight, places, spawn, type Player } from './model'
 import './light.css'
 
@@ -12,7 +13,7 @@ const bound=(a:number)=>clamp(a,-35.8,35.8)
 const coatColors=['#f6b630','#257458','#c92038','#174e3b','#a58ccf','#2c3b65']
 const cream='#fff7e9'
 const ink='#15203c'
-const names=['map','human','animal','object','hats','faces','midnight']
+const names=['map','human','animal','object','hats','faces']
 
 // Project the same world coordinates onto the landmarks in the illustrated map.
 const xWorld=[-36,-20,0,20,36]
@@ -205,18 +206,49 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
       if(more)label(more,x,labelY-31,max,cream,ink,15)
     }
   }
+  // Draw directly on the map, using the same shell timings as the WebGL show.
+  function celebration(sec:number) {
+    const unit=Math.min(w,h)
+    ctx.save()
+    const sky=ctx.createLinearGradient(0,0,0,h*.72)
+    sky.addColorStop(0,'#070d2a')
+    sky.addColorStop(.57,'#0f1c49ed')
+    sky.addColorStop(1,'#0f1c4900')
+    ctx.fillStyle=sky
+    ctx.fillRect(0,0,w,h)
+    if(!flags.reduced)eachShell(sec,({id,peak})=>{
+      const t=sec-peak
+      if(t<0)return
+      const rng=random(2201+id)
+      const x=(id%2?.76:.24)*w+(rng()-.5)*w*.3,y=(.08+.31*rng())*h
+      const r=unit*(.1+.12*rng())*(1-Math.exp(-t*3.2))
+      ctx.strokeStyle=['#ffc16b','#9af3ff','#ff91ad','#fff4b1'][id%4]
+      ctx.globalAlpha=(1-t/life)**1.4
+      ctx.lineWidth=Math.max(1,unit*.003)
+      ctx.beginPath()
+      for(let i=0;i<48;i++){
+        const a=tau*i/48,d=r*(.6+.4*rng())
+        const dx=d*Math.cos(a),dy=d*Math.sin(a),fall=unit*.036*t*t
+        ctx.moveTo(x+dx*.88,y+dy*.88+fall)
+        ctx.lineTo(x+dx,y+dy+fall)
+      }
+      ctx.stroke()
+    })
+    ctx.globalAlpha=1
+    ctx.textAlign='center'
+    ctx.textBaseline='middle'
+    const size=Math.min(w*.147,h*.118)
+    ctx.font='650 '+size+'px Fredoka, sans-serif'
+    ctx.shadowColor='#b0470e'
+    ctx.shadowBlur=12
+    ctx.fillStyle='#fff1ac'
+    ctx.fillText('HAPPY',w*.5,h*.25,w*.91)
+    ctx.fillText('NEW YEAR',w*.5,h*.25+size,w*.91)
+    ctx.restore()
+  }
   function paint(stamp:number,now:number,photo=false){
     const sec=(now-midnight)/1000
     ctx.fillStyle='#162341';ctx.fillRect(0,0,w,h)
-    const card=images[6]
-    if(show(now)&&card.naturalWidth){
-      // Keep the entire greeting and the sheep visible, even on narrow phones.
-      const aspect=card.naturalWidth/card.naturalHeight
-      const cw=Math.min(w*1.3,aspect*h)
-      const ch=cw/aspect
-      ctx.drawImage(card,(w-cw)/2,(h-ch)/2,cw,ch)
-      return
-    }
     const mx=convert(me.x,xWorld,xImage)*mapW,mz=convert(me.z,zWorld,zImage)*mapH
     left=clamp(w*.5-mx,w-mapW-65,65)
     top=clamp(h*.57-mz,h-mapH-106,114)
@@ -234,9 +266,9 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
       ctx.beginPath();ctx.arc(x,y,12,0,tau)
       ctx.strokeStyle='#ffc047';ctx.lineWidth=4;ctx.stroke()
     }
-    if(sec>=30){
+    if(sec>=0){
       for(let i=0;i<6;i++){
-        const t=(sec-30)*.157-.29*i
+        const t=sec*.157-.29*i+Math.PI
         const [x,z]=xy({x:10+11*Math.cos(t),z:10+5*Math.sin(2*t+.31*i)})
         sheep(ctx,x,z-(flags.reduced?0:Math.abs(Math.sin(t*25))*4),36)
       }
@@ -261,6 +293,7 @@ export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Gam
       actor(player,false,stamp,photo,x,y)
     }
     actor({...net.profile,...me,id:net.id,friend:false},true,stamp,photo,cx,cy)
+    if(show(now))celebration(sec)
   }
   function updateStatus(now:number) {
     const nearest=places.reduce((a,b)=>distance(a,me)<distance(b,me)?a:b)

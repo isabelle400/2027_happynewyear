@@ -12,6 +12,7 @@ import {fileURLToPath} from 'node:url'
 import {once} from 'node:events'
 import {setTimeout as pause} from 'node:timers/promises'
 import WebSocket from 'ws'
+import {unpackPlayer} from '../src/model.ts'
 
 const host = '127.0.0.1'
 const port = 4098
@@ -87,7 +88,7 @@ if (local) {
       })
       clients.push(ws)
       ws.on('open',()=>ws.send(JSON.stringify({
-        t:'hello',code:Math.floor(i/2).toString(36).toUpperCase().padStart(8,'0'),
+        t:'hello',compact:true,code:Math.floor(i/2).toString(36).toUpperCase().padStart(8,'0'),
         profile:{name:'눈송이'+i,body:i%18,hat:i%6,coat:i%6,face:i%6},
         position:{x:0,z:8,a:0,h:0,wave:false}
       })))
@@ -105,7 +106,7 @@ if (local) {
           states++
           if(msg.count===count)roster.add(i)
           if(msg.slow)slow++
-          const player=msg.players.find((p:{id:string})=>p.id===ids[i^1])
+          const player=msg.players.map(unpackPlayer).find((p:{id:string})=>p.id===ids[i^1])
           if(!player||player.z===8)return
           // Z is a waypoint tag, held across five X updates. Exact matches
           // measure propagation, not every packet coalesced between snapshots.

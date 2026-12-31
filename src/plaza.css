@@ -13,6 +13,9 @@
 .remaining div{font:650 clamp(34px,4.1vw,78px)/1.1 Fredoka;letter-spacing:-.018em;margin-top:.08em}
 .remaining div:before,.remaining div:after{content:"✦";font-size:.44em;color:var(--gold);vertical-align:middle;margin:0 .87em}
 .remaining.last div{font-size:min(16vw,16vh);text-shadow:0 4px #ac423f}
+.remaining.on-map{background:#0b173ad9;padding:9px 18px;border-radius:24px}
+.remaining.on-map.last{padding:14px 18px}
+.remaining.on-map div:before,.remaining.on-map div:after{margin:0 .42em}
 .zone,.chat-fold,.chatbox,.hint,.newdate,.queue,.notice{color:#fff;background:#0d1935e6;box-shadow:0 3px 14px #0d15342e}
 .zone{top:max(3.3vh,env(safe-area-inset-top));left:2.3vw;display:flex;align-items:center;gap:12px;border-radius:40px;padding:9px 23px 9px 10px;text-align:left;font-size:clamp(17px,1.55vw,25px)}
 .zone span{display:grid;place-items:center;width:clamp(44px,3.5vw,60px);aspect-ratio:1;border-radius:50%;background:var(--pine)}
@@ -89,7 +92,7 @@
 .touchstick{display:grid;place-items:center;touch-action:none;width:107px;height:107px;background:#16264452;border:2px solid #ffffff80;border-radius:50%;bottom:116px;left:6vw}
 .touchstick i{width:49px;height:49px;background:#ffffffdb;border-radius:50%;pointer-events:none}
 .hint b{display:block;font-weight:400}.hint span{display:none}
-.hint{bottom:31%;font-size:14px}
+.hint{bottom:auto;top:max(155px,22%);font-size:14px}
 .chat-fold{width:auto;left:4vw;padding:0 9px 0 3px;border-radius:32px}
 .chat-fold span{padding:13px;font-size:16px}
 .chat-fold small,.chat-fold span svg:last-child{display:none}
@@ -122,3 +125,15 @@
 }
 .tools,.watch{bottom:max(4vh,calc(env(safe-area-inset-bottom) + 32px))}
 @media(max-width:720px){.tools,.watch{bottom:calc(env(safe-area-inset-bottom) + 30px)}.chat-fold{bottom:calc(env(safe-area-inset-bottom) + 44px)}}
+@media(max-width:380px){
+ .chat-fold span{font-size:0;gap:0}
+ .chat-fold span svg:first-child{width:23px;height:23px}
+ .tools{gap:clamp(5px,2.65vw,10px)}
+ .hint{padding:10px 14px;font-size:13px}
+}
+@media(pointer:coarse),(max-width:880px){
+ .chatbox{bottom:calc(var(--keyboard,0px) + 10px);max-height:calc(var(--visible,100dvh) - 18px);display:flex;flex-direction:column;overflow:auto;touch-action:pan-y}
+ .messages{min-height:35px}
+ .touchstick{bottom:calc(env(safe-area-inset-bottom) + 117px)}
+}
+@media(max-height:540px) and (orientation:landscape){.touchstick{bottom:76px}.chatbox{padding:9px}.messages p{margin:4px 0 6px}}

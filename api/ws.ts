@@ -1,12 +1,12 @@
 import http from 'node:http'
 import {randomUUID,createHash} from 'node:crypto'
 import {WebSocketServer, WebSocket} from 'ws'
-import {validProfile,spawn, type Message,type Position,type Profile} from '../src/model.js'
+import {packPlayer,validProfile,spawn, type Message,type Position,type Profile} from '../src/model.js'
 
 type Guest=Position & Profile & {id:string,team:string,follow:boolean}
 type Chat=Message & {team:string,x:number,z:number}
 type Outgoing={id:string,from:string,encoded:string}
-type Peer={ws:WebSocket,who:Guest,active:boolean,seen:number,chat:number,report:number,count:number,last:number,edited:number,blocked:Set<string>,delivered:Set<string>,outbox:Outgoing[],lastState?:string,lastStateAt?:number}
+type Peer={ws:WebSocket,compact:boolean,who:Guest,active:boolean,seen:number,chat:number,report:number,count:number,last:number,edited:number,blocked:Set<string>,delivered:Set<string>,outbox:Outgoing[],lastState?:string,lastStateAt?:number}
 type Host={players:Guest[],events:Chat[]}
 const server=http.createServer((_req,res)=>{
   res.setHeader('Cache-Control','no-store')
@@ -136,16 +136,22 @@ function frame(){
    if(inbox.size<=800 && now-m.at<180000)break
    inbox.delete(id)
  }
- // Serialize each avatar just twice per frame. Never put a team key on the wire.
- const visible=list.map(({team,follow,...avatar})=>({
-   public:JSON.stringify({...avatar,friend:false,follow:false}),
-   party:JSON.stringify({...avatar,friend:true,follow})
- }))
+ // The previous site can still reconnect from an open browser tab.
+ const serialize=(compact:boolean)=>list.map(({team,follow,...avatar})=>{
+   const stranger={...avatar,friend:false,follow:false},friend={...avatar,friend:true,follow}
+   return {
+     public:JSON.stringify(compact?packPlayer(stranger):stranger),
+     party:JSON.stringify(compact?packPlayer(friend):friend)
+   }
+ })
+ const packed=serialize(true)
+ let legacy:typeof packed|undefined
  const prefix='{"t":"state","count":'+total+',"slow":'+(now-lastSuccess>7500)+',"players":['
  const encoded:string[]=[]
  for(const p of peers){
    if(now-p.seen>22000){p.ws.terminate();continue}
    if(!p.active||!writable(p.ws))continue
+   const visible=p.compact?packed:(legacy??=serialize(false))
    const me=p.who
    let n=0
    for(let i=0;i<total;i++){
@@ -193,7 +199,7 @@ wss.on('connection',(ws:WebSocket)=>{
   if(!p){
    if(m.t!=='hello'||!validProfile(m.profile)||typeof m.code!=='string'||!/^[A-Z0-9]{8}$/.test(m.code))return ws.close(1008,'hello')
    const who={...profile(m.profile),...spawn,...(m.position?pos(m.position):{}),id:randomUUID().slice(0,12),team:group(m.code),follow:m.follow===true}
-   p={ws,who,active:false,seen:now,chat:0,report:0,count:0,last:created,edited:0,blocked:new Set(),delivered:new Set(),outbox:[]}
+   p={ws,who,compact:m.compact===true,active:false,seen:now,chat:0,report:0,count:0,last:created,edited:0,blocked:new Set(),delivered:new Set(),outbox:[]}
    clearTimeout(timer);peers.add(p)
    if(!loop)loop=setInterval(frame,160)
    if(peers.size===1)lastSuccess=now

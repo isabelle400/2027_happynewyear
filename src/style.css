@@ -1,4 +1,4 @@
-@font-face{font-family:Jua;src:url(/Jua.ttf) format('truetype');font-display:swap}
+@font-face{font-family:Jua;src:url(/Jua.woff2) format('woff2');font-display:swap}
 @font-face{font-family:Fredoka;src:url(/Fredoka.ttf) format('truetype');font-weight:300 700;font-display:swap}
 :root{--night:#101a38;--crimson:#d73140;--milk:#fffaef;--gold:#ffd273;--ink:#212d48;--pine:#08695e;font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;color:var(--milk);word-break:keep-all;overscroll-behavior:none}
 *{box-sizing:border-box}
@@ -41,6 +41,9 @@ button svg,a svg{flex-shrink:0}
 .credit{display:inline-flex;align-items:center;gap:.32em;font:500 14px/1.25 Fredoka,sans-serif;white-space:nowrap;text-decoration:none}
 .credit svg{width:1.12em;height:1.12em;margin-left:.1em}
 .credit strong{font-weight:600}
+.credit{position:relative}
+.credit::after{content:'';position:absolute;inset:-4px -5px}
+.intro>.credit:is(:hover,:focus-visible),.plaza>.credit:is(:hover,:focus-visible){color:var(--gold)}
 .credit:hover strong,.credit:focus-visible strong{text-decoration:underline;text-underline-offset:3px}
 .intro>.credit,.plaza>.credit{position:absolute;z-index:6;right:max(2.3vw,16px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 4px);color:#fffaf0;font-size:clamp(12px,1vw,15px);padding:4px 0;filter:drop-shadow(0 1px 2px #071236) drop-shadow(0 0 3px #07123699)}
 .intro>.credit{bottom:calc(env(safe-area-inset-bottom) + clamp(6px,1.8dvh,24px));font-size:clamp(13px,1.1vw,16px)}

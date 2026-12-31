@@ -1,6 +1,17 @@
 export type Profile = { name:string; body:number; hat:number; coat:number; face:number }
 export type Position = { x:number; z:number; a:number; h:number; wave:boolean }
 export type Player = Profile & Position & { id:string; friend:boolean; follow?:boolean }
+// Full snapshots stay independent so dropped frames and reconnects need no history.
+type CompactPlayer = [string,string,number,number,number,number,number,number,number,number,number]
+export function packPlayer(p:Player):CompactPlayer{
+ const flags=(p.wave?1:0)|(p.friend?2:0)|(p.friend&&p.follow?4:0)
+ return [p.id,p.name,p.body,p.hat,p.coat,p.face,p.x,p.z,p.h,p.a,flags]
+}
+export function unpackPlayer(data:CompactPlayer|Player):Player{
+ if(!Array.isArray(data))return data
+ const [id,name,body,hat,coat,face,x,z,h,a,flags]=data
+ return {id,name,body,hat,coat,face,x,z,h,a,wave:!!(flags&1),friend:!!(flags&2),follow:!!(flags&4)}
+}
 export type Message = {id:string;from:string; name:string; text:string; party:boolean; at:number}
 export const midnight=Date.UTC(2026,11,31,15,0,0)
 export const catalogs:string[][]=[
