@@ -1,0 +1,212 @@
+import {useCallback,useEffect,useRef,useState,type PointerEvent,type ReactNode} from 'react'
+import {ArrowUpFromLine,Camera,Check,ChevronRight,Clock3,Copy,Hand,LogOut,Map as MapIcon,MapPin,MessageCircle,Send,Settings,Shirt,Smile,Users,Volume2,VolumeX,X,ChevronDown,Ellipsis,RotateCcw} from 'lucide-react'
+import Wardrobe from './Wardrobe'
+import {type Profile,type Message,places,midnight,catalogs,timeText,distance} from './model'
+import {type Connection,VillageLink} from './link'
+import {startGame,type Game} from './game'
+import './plaza.css'
+type Props={profile:Profile;code:string;store:(p:Profile)=>void;sound:boolean;toggle:()=>void;exit:()=>void}
+type Panel='map'|'settings'|'party'|'wardrobe'|'faces'|null
+function Sheet({title,close,children,extra=''}:{title:string,close:()=>void,children:ReactNode,extra?:string}){
+ return <div className={'scrim '+extra} onClick={e=>{if(e.target===e.currentTarget)close()}}>
+  <section className="paper" role="dialog" aria-label={title}>
+    <button className="cross" onClick={close} aria-label="닫기"><X/></button>
+    <h2>{title}</h2>{children}
+  </section></div>
+}
+const statusLabel:Record<Connection,string>={joining:'접속 중',waiting:'입장 대기 중',offline:'다시 연결 중',slow:'연결 지연',live:''}
+export default function Plaza({profile,store,sound,toggle,code,exit}:Props){
+ const host=useRef<HTMLDivElement>(null),engine=useRef<Game|null>(null),net=useRef<VillageLink|null>(null)
+ const [light,setLight]=useState(false)
+ const [phase,setPhase]=useState(Date.now()-midnight)
+ const [panel,setPanel]=useState<Panel>(null)
+ const [chat,openChat]=useState(false), [party,inParty]=useState(false)
+ const [msgs,setMsgs]=useState<Message[]>([])
+ const [toast,setToast]=useState('')
+ const [conn,setConn]=useState<{s:Connection,n:number}>({s:'joining',n:0})
+ const [free,freeView]=useState(false)
+ const [current,setCurrent]=useState(0)
+ const [follow,setFollow]=useState(true),[photo,setPhoto]=useState('')
+ const [selected,select]=useState('')
+ const [reduced,reduce]=useState(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+ const [low,setLow]=useState(false)
+ const timer=useRef(0)
+ const flags=useRef({paused:false,reduced,labels:true,free:false,low})
+ const log=useRef<HTMLDivElement>(null),input=useRef<HTMLInputElement>(null)
+ const [hint,showHint]=useState(true)
+ const [ready,setReady]=useState(false)
+ const announce=useCallback((s:string)=>{
+   clearTimeout(timer.current);setToast(s)
+   timer.current=window.setTimeout(()=>setToast(''),3300)
+ },[])
+ useEffect(()=>{
+   const n=new VillageLink(profile,code,{
+     status:(s,n)=>setConn({s,n}),
+     chat:m=>setMsgs(old=>[...old.slice(-69),m]),
+     notice:announce
+   })
+   net.current=n
+   const update=()=>{
+     const time=n.now()-midnight;setPhase(time)
+     if(time>=-10000&&time<0){setPanel(null);openChat(false);setPhoto('')}
+     let place=0,best=11
+     places.forEach((a,i)=>{const d=distance(n.position,a);if(d<best){place=i;best=d}})
+     setCurrent(place)
+   }
+   const it=window.setInterval(update,200),tip=window.setTimeout(()=>showHint(false),7500)
+   return ()=>{clearInterval(it);clearTimeout(timer.current);clearTimeout(tip);n.close()}
+ },[])
+ useEffect(()=>{
+   const el=host.current!
+   let pending=true
+   const boot=async()=>{
+     setReady(false)
+     try{
+       if(light){
+          const {startLight}=await import('./light')
+          if(!pending)return
+          engine.current=startLight(el,net.current!,flags.current)
+       }else engine.current=startGame(el,net.current!,flags.current,()=>setLight(true))
+       setReady(true)
+     }catch(e){
+       console.error('village display',e)
+       if(!light){setLight(true);announce('이 기기에서는 가벼운 지도로 열어요.')}
+     }
+   }
+   void boot()
+   return ()=>{pending=false;engine.current?.dispose();engine.current=null;el.replaceChildren()}
+ },[light])
+ const countdown=phase>=-10000&&phase<0
+ const showing=phase>=0&&phase<30000
+ const quiet=(countdown||showing)&&!free
+ const blocked=!!(panel||photo||chat)
+ flags.current.paused=blocked||conn.s==='waiting'
+ flags.current.reduced=reduced
+ flags.current.labels=!quiet&&!photo
+ flags.current.free=free
+ flags.current.low=low
+ useEffect(()=>{if(blocked)engine.current?.stop()},[blocked])
+ useEffect(()=>{
+   const key=(e:KeyboardEvent)=>{
+     if(e.isComposing)return
+     if(e.key==='Escape'){
+       openChat(false);setPhoto('');setPanel(null);select('');return
+     }
+     if(e.key==='Enter'&&!blocked&&!quiet){e.preventDefault();openChat(true)}
+   }
+   window.addEventListener('keydown',key)
+   return ()=>window.removeEventListener('keydown',key)
+ },[blocked,quiet])
+ useEffect(()=>{if(chat){input.current?.focus();if(log.current)log.current.scrollTop=log.current.scrollHeight}},[chat,party,msgs])
+ useEffect(()=>()=>{if(photo)URL.revokeObjectURL(photo)},[photo])
+ const save=(p:Profile)=>{store(p);net.current?.edit(p);setPanel(null)}
+ const close=()=>setPanel(null)
+ const snap=async()=>{
+   const b=await engine.current?.photo()
+   if(b)setPhoto(URL.createObjectURL(b));else announce('사진을 저장하지 못했어요.')
+ }
+ const friends=net.current?.players.filter(v=>v.friend)??[]
+ const go=(x:number,z:number)=>{
+    if(engine.current?.warp(x,z)){setPanel(null);showHint(false)}else announce('조금 뒤 다시 시도해 주세요.')
+ }
+ const stick=(e:PointerEvent<HTMLDivElement>)=>{
+    const el=e.currentTarget,g=engine.current
+    if(!g)return
+    if(e.type==='pointerdown')el.setPointerCapture(e.pointerId)
+    if(!el.hasPointerCapture(e.pointerId))return
+    const b=el.getBoundingClientRect(),dx=e.clientX-b.left-b.width/2,dy=e.clientY-b.top-b.height/2
+    const l=Math.max(30,Math.hypot(dx,dy))
+    g.stick.x=dx/l;g.stick.z=dy/l
+    el.firstElementChild!.setAttribute('style','transform: translate('+dx/l*28+'px,'+dy/l*28+'px)')
+    showHint(false)
+ }
+ const reset=(e:PointerEvent<HTMLDivElement>)=>{
+    if(engine.current)engine.current.stick.x=engine.current.stick.z=0
+    e.currentTarget.firstElementChild!.removeAttribute('style')
+ }
+ function chatSend(){
+    const s=input.current?.value.trim()
+    if(!s)return
+    if(!net.current?.talk(s,party)){announce('연결이 돌아오면 다시 보내 주세요.');return}
+    input.current!.value=''
+    input.current?.focus()
+ }
+ const rows=msgs.filter(m=>m.party===party&&!net.current?.blocked.has(m.from))
+ const share=async()=>{
+   const link=location.origin+'/?join='+code
+   try{await navigator.clipboard.writeText(link);announce('초대 링크를 복사했어요.')}catch{window.prompt('초대 링크를 복사해 주세요.',link)}
+ }
+ return <main className="plaza" onPointerDown={e=>{if((e.target as HTMLElement).tagName==='CANVAS'){openChat(false);showHint(false)}}}>
+  <div className="world" ref={host}/>
+  {!ready&&<div className="load"><Clock3/><p>눈길을 열고 있어요</p></div>}
+  <div className="vignette"/>
+  {!showing&&<div className={'remaining '+(countdown?'last':'')}><strong>{phase>=0?'새해 복 많이 받으세요!':'2027년까지'}</strong>
+   <div>{countdown?Math.ceil(-phase/1000):timeText(-phase)}</div></div>}
+  {showing&&<div className="newdate"><img src="/clock.svg" alt=""/> 2027. 01. 01</div>}
+  {!quiet&&<>
+   <button className="zone" onClick={()=>setPanel('map')} aria-label="마을 지도"><span><MapIcon/></span><div>{places[current].name}<small className={conn.s}><i/>{conn.s==='live'?'마을에 '+conn.n+'명':statusLabel[conn.s]}</small></div></button>
+   <div className="corner">
+     <button aria-label="친구 초대" className="circle" onClick={()=>setPanel('party')}><Users/></button>
+     <button aria-label={sound?'소리 끄기':'소리 켜기'} className="circle" onClick={toggle}>{sound?<Volume2/>:<VolumeX/>}</button>
+     <button aria-label="설정" className="circle" onClick={()=>setPanel('settings')}><Settings/></button>
+   </div>
+   {!chat&&<>
+    <button className="chat-fold" onClick={()=>openChat(true)}>
+     <span><MessageCircle/> {party?'모임 대화':'근처 대화'} <ChevronRight/></span>
+     <small>{rows.length?<bdi>{rows.at(-1)?.name}　{rows.at(-1)?.text}</bdi>:'메시지 입력'}<kbd>Enter</kbd></small>
+    </button>
+    <div className="touchstick" onPointerDown={stick} onPointerMove={stick} onLostPointerCapture={reset} onPointerCancel={reset} onPointerUp={reset}><i/></div>
+    <nav className="tools" aria-label="광장 도구">
+     <button onClick={()=>setPanel('wardrobe')}><span><Shirt/></span>옷장</button>
+     <button onClick={()=>setPanel('faces')}><span><Smile/></span>표정</button>
+     <button onClick={()=>{engine.current?.wave();showHint(false)}}><span><Hand/></span>인사</button>
+     <button onClick={snap}><span><Camera/></span>사진</button>
+     <button onClick={()=>engine.current?.jump()}><span><ArrowUpFromLine/></span>점프</button>
+    </nav>
+    {hint&&!light&&<aside className="hint"><span>WASD 또는 방향키로 걷기　·　드래그로 둘러보기</span><b>왼쪽 스틱으로 걷고 화면을 밀어 둘러보세요</b></aside>}
+   </>}
+   {chat&&<section className="chatbox">
+    <header><button className={!party?'chosen':''} onClick={()=>inParty(false)}>근처</button><button className={party?'chosen':''} onClick={()=>inParty(true)}>모임 {friends.length+1}</button><button className="fold" aria-label="대화 접기" onClick={()=>openChat(false)}><ChevronDown/></button></header>
+    <div className="messages" ref={log} aria-live="polite">
+     <p>{party?'초대 코드를 공유한 친구들과 이야기해요.':'반경 15m 안에 있는 이웃에게 들려요.'}</p>
+     {rows.map(m=><div className="msg" key={m.id}>
+      <bdi className={net.current?.id===m.from?'mine':''}>{m.name}</bdi><span>{m.text}</span>
+      {m.from!==net.current?.id&&<button aria-label="대화 관리" onClick={()=>select(selected===m.id?'':m.id)}><Ellipsis size={18}/></button>}
+      {selected===m.id&&<div className="mod"><button onClick={()=>{net.current?.mute(m.from,true);select('');announce('이웃을 차단했어요.')}}>차단</button><button onClick={()=>{net.current?.send({t:'report',id:m.id});select('')}}>신고</button></div>}
+     </div>)}
+    </div>
+    <div className="say"><input ref={input} aria-label="메시지" placeholder={party?'친구에게 말하기':'근처에 말하기'} maxLength={80} autoComplete="off" onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();chatSend()}}}/><button aria-label="보내기" onClick={chatSend}><Send size={22}/></button></div>
+   </section>}
+  </>}
+  {quiet&&<button className="circle corner" aria-label="소리" onClick={toggle}>{sound?<Volume2/>:<VolumeX/>}</button>}
+  {quiet&&<div className="watch"><button className="subpill" onClick={()=>freeView(true)}>자유 시점으로</button>{showing&&<button className="circle" onClick={snap} aria-label="불꽃 사진"><Camera/></button>}</div>}
+  {conn.s==='waiting'&&<div className="queue">광장이 가득 찼어요. 관람하면서 기다려 주세요. · 대기 {conn.n}번째</div>}
+  {panel==='wardrobe'&&<Wardrobe initial={profile} editing onBack={close} onSave={save}/>}
+  {panel==='map'&&<Sheet extra="map-modal" title="마을 지도" close={close}>
+    <div className="map-area">
+     {places.map((p,i)=><button key={i} style={{top:p.py+'%',left:p.px+'%'}} className={'subpill '+(current===i?'here':'')} onClick={()=>go(p.x,p.z)}><MapPin/>{p.name}</button>)}
+    </div>
+    <p>장소를 누르면 바로 이동해요.</p>
+  </Sheet>}
+  {panel==='faces'&&<Sheet title="어떤 표정을 지을까요?" close={close}>
+    <div className="faces">{catalogs[5].map((n,i)=><button aria-pressed={profile.face===i} key={i} onClick={()=>save({...profile,face:i})}><span style={{backgroundPosition:i%3*50+'% '+Math.floor(i/3)*100+'%'}}/>{n}</button>)}</div>
+  </Sheet>}
+  {panel==='party'&&<Sheet title="친구와 만나기" close={close}>
+    <p>같은 코드로 들어온 친구와 모임 대화를 나눌 수 있어요.</p>
+    <strong className="code-input">{code}</strong><button className="cta" onClick={share}>초대 링크 복사 <Copy/></button>
+    <label className="setting">친구가 내 옆으로 이동하기<input type="checkbox" checked={follow} onChange={()=>{setFollow(!follow);if(net.current){net.current.follow=!follow;net.current.edit(profile)}}}/></label>
+    {friends.map(p=><div className="setting" key={p.id}><bdi>{p.name}</bdi><button disabled={!p.follow} onClick={()=>go(p.x+.88,p.z)}>친구에게 가기</button></div>)}
+  </Sheet>}
+  {panel==='settings'&&<Sheet title="마을 설정" close={close}>
+    <label className="setting">효과음<input type="checkbox" checked={sound} onChange={toggle}/></label>
+    <label className="setting">눈과 섬광 줄이기<input type="checkbox" checked={reduced} onChange={()=>reduce(!reduced)}/></label>
+    <label className="setting">그래픽 해상도 낮추기<input type="checkbox" checked={low} onChange={()=>{setLow(!low);requestAnimationFrame(()=>engine.current?.resize())}}/></label>
+    <label className="setting">가벼운 2D 지도 모드<input type="checkbox" checked={light} onChange={()=>setLight(!light)}/></label>
+    <p>방향키로 이동 · {light?'화면을 눌러 걷기':'드래그로 회전'} · 스페이스로 점프<br/>화면을 눌러 걷거나 왼쪽 스틱을 사용하세요.</p>
+    <button className="plain" onClick={()=>go(0,8)}><RotateCcw/> 광장으로 돌아가기</button>
+    <button className="plain leave" onClick={exit}><LogOut/> 마을 나가기</button>
+  </Sheet>}
+  {photo&&<Sheet title="마을에서 한 컷" close={()=>setPhoto('')} extra="photo"><img src={photo} alt="방금 찍은 사진"/><a download="열두시-마을.png" className="cta" href={photo}>사진 저장 <Check/></a></Sheet>}
+  {toast&&<div className="notice" role="status">{toast}</div>}
+ </main>
+}

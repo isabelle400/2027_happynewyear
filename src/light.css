@@ -1,0 +1,24 @@
+canvas.light-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: #15203c;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+canvas.light-stage:focus-visible {
+  outline: 3px solid #ffcf64;
+  outline-offset: -4px;
+}
+.light-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+}

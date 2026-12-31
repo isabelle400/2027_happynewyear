@@ -1,0 +1,276 @@
+import * as T from 'three'
+import { createAvatar,createSheep } from './avatar'
+import { createVillage } from './village'
+import { createFestival } from './festival'
+import { midnight,spawn,lookKey,distance,type Profile } from './model'
+import { tickSound } from './fx'
+import type { VillageLink } from './link'
+type Puppet=ReturnType<typeof createAvatar>
+type Model={avatar:Puppet;key:string;tag:HTMLDivElement;name:HTMLElement;message:HTMLElement;shadow:T.Mesh;near:boolean}
+export type Game=ReturnType<typeof startGame>
+type Settings={paused:boolean,reduced:boolean,labels:boolean,free:boolean,low:boolean}
+const clamp=T.MathUtils.clamp
+const mix=T.MathUtils.lerp
+const ease=(t:number)=>T.MathUtils.smoothstep(t,0,1)
+const TAU=Math.PI*2
+const shortest=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a))
+export function startGame(el:HTMLDivElement,net:VillageLink,flags:Settings,lost:()=>void){
+ const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance',alpha:false,preserveDrawingBuffer:false})
+ const canvas=renderer.domElement
+ canvas.setAttribute('aria-label','열두시 마을 3D 광장')
+ el.append(canvas)
+ const controller=new AbortController()
+ const signal=controller.signal
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,1,.06,190)
+ const village=createVillage(scene),fest=createFestival(scene,camera)
+ const me=net.position
+ const stick={x:0,z:0}
+ const pressed=new Set<string>()
+ let width=0,height=0,portrait=false,zoom=1,quality=1
+ let yaw=0,pitch=.014,hop=0,vy=0,waveEnd=0,frame=0,sendTime=0,statTime=0,frames=0,changeAt=0
+ let pointer:{id:number;x:number;y:number;dx:number;dy:number}|null=null
+ let walkTo:{x:number;z:number}|null=null
+ let take:((blob:Blob|null)=>void)|null=null
+ const models=new Map<string,Model>()
+ const shades=document.createElement('canvas');shades.width=shades.height=64
+ const ctx=shades.getContext('2d')!,g=ctx.createRadialGradient(32,32,0,32,32,32)
+ g.addColorStop(0,'rgba(31,29,73,.56)');g.addColorStop(.58,'rgba(45,46,88,.25)');g.addColorStop(1,'rgba(53,45,83,0)')
+ ctx.fillStyle=g;ctx.fillRect(0,0,64,64)
+ const map=new T.CanvasTexture(shades),geo=new T.PlaneGeometry(1.7,1.12),mat=new T.MeshBasicMaterial({map,transparent:true,depthWrite:false})
+ function shadow(){
+   const s=new T.Mesh(geo,mat)
+   s.rotation.x=-Math.PI/2;scene.add(s);return s
+ }
+ function remove(m:Model){
+   m.avatar.dispose();m.tag.remove();scene.remove(m.shadow)
+ }
+ const dummy=document.createElement('div')
+ const marker=new T.Vector3()
+ let budget=2
+ function model(id:string,p:Profile,x:number,z:number,near:boolean){
+   const key=lookKey(p)
+   let m=models.get(id)
+   if(m&&m.key===key&&m.near===near)return m
+   if(id!=='me'&&budget--<=0)return m
+   if(m)remove(m)
+   const avatar=createAvatar(p,!near)
+   avatar.root.position.set(x,0,z)
+   scene.add(avatar.root)
+   const tag=dummy.cloneNode(false) as HTMLDivElement
+   tag.className='nametag'+(id==='me'?' me':'')
+   const name=document.createElement('b'), message=document.createElement('span')
+   tag.append(message,name);el.append(tag)
+   m={key,avatar,tag,name,message,shadow:shadow(),near}
+   models.set(id,m)
+   return m
+ }
+ function resize(){
+    width=el.clientWidth||1;height=el.clientHeight||1;portrait=width/height<.84
+    camera.aspect=width/height
+    renderer.setPixelRatio(Math.max(.56,Math.min(devicePixelRatio,Math.sqrt(2300000/(width*height)),1.75)*quality*(flags.low?.72:1)))
+    renderer.setSize(width,height,false)
+ }
+ resize()
+ const ro=new ResizeObserver(resize);ro.observe(el)
+ const castPlaced=new Set<string>()
+ // These are decorative residents, never included in the online count.
+ const locals=[
+  [12,3,0,3,-2.55,5.25,.55],[3,5,1,1,2.65,4.65,-.62],[7,0,3,2,-6.2,1,1.45],[1,2,5,0,-4.8,1.35,-1.8],
+  [8,3,3,1,4.6,-1,2.2],[4,1,2,1,5.7,-1.4,-1.2],[15,1,0,3,1,-4.6,-.3],[10,4,5,0,-2,-8,.2],
+  [9,1,0,2,6.6,5,0],[13,4,2,3,-9.2,4,1],[17,1,5,2,19,16,1],[0,2,4,1,-21,-18,0],
+  [16,3,2,1,20,-18,.4],[5,1,2,0,-21,13,1.4],[14,2,5,1,-1,17,0],[11,0,1,2,1.4,18,0]
+ ].map(([body,hat,coat,face,x,z,a],i)=>({body,hat,coat,face,x,z,a,name:'',id:'local'+i}))
+ const sheep:{actor:ReturnType<typeof createSheep>,shade:T.Mesh}[]=[]
+ const trail=[[19,14],[13,13],[7,10],[3.7,7],[3.2,4.9],[1.5,2.4],[-.5,2.8],[-2,5],[-.5,8.2],[2.5,10.5],[10,13],[18,16],[22,17],[23,13]]
+ const curve=new T.CatmullRomCurve3(trail.map(([x,z])=>new T.Vector3(x,0,z)),true)
+ function herd(sec:number,t:number){
+   if(sec<0)return
+   if(!sheep.length){
+     for(let j=0;j<6;j++){
+       const actor=createSheep();scene.add(actor.root);sheep.push({actor,shade:shadow()})
+     }
+   }
+   sheep.forEach(({actor,shade},i)=>{
+     const u=(1.125+sec/(i<3?40:46)-i*.043+(i>=3?.72:0))%1
+     const point=curve.getPoint(u),dir=curve.getTangent(u)
+     actor.root.position.copy(point)
+     actor.root.rotation.y=Math.atan2(dir.x,dir.z)
+     actor.root.scale.setScalar(ease(sec*1.7-i*.23))
+     shade.position.set(point.x,.04,point.z)
+     actor.update(t+i*.35,true,sec<12)
+   })
+ }
+ function jump(){if(!flags.paused&&hop<=0)vy=5.2}
+ function wave(){waveEnd=performance.now()+2300}
+ const keys=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE']
+ function stop(){pressed.clear();stick.x=stick.z=0;walkTo=null;pointer=null}
+ window.addEventListener('blur',stop,{signal})
+ window.addEventListener('keydown',e=>{
+   if(flags.paused||e.metaKey||e.ctrlKey||e.altKey||!keys.includes(e.code)||/INPUT|TEXTAREA|BUTTON/.test((e.target as HTMLElement)?.tagName))return
+   e.preventDefault();pressed.add(e.code)
+   if(e.code==='Space'&&!e.repeat)jump()
+   if(e.code==='KeyE')wave()
+ },{signal})
+ window.addEventListener('keyup',e=>pressed.delete(e.code),{signal})
+ canvas.addEventListener('pointerdown',e=>{
+    if(flags.paused)return
+    pointer={id:e.pointerId,x:e.clientX,y:e.clientY,dx:0,dy:0}
+    canvas.setPointerCapture(e.pointerId)
+ },{signal})
+ canvas.addEventListener('pointermove',e=>{
+   if(!pointer||e.pointerId!==pointer.id||flags.paused)return
+   const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y
+   pointer.dx+=Math.abs(dx);pointer.dy+=Math.abs(dy)
+   yaw-=dx*.006;pitch=clamp(pitch-dy*.004,-.17,.96)
+   pointer.x=e.clientX;pointer.y=e.clientY
+ },{signal})
+ canvas.addEventListener('pointerup',e=>{
+   if(!pointer||pointer.id!==e.pointerId)return
+   if(pointer.dx+pointer.dy<7&&!flags.paused){
+     const ray=new T.Raycaster()
+     ray.setFromCamera(new T.Vector2(e.clientX/width*2-1,1-e.clientY/height*2),camera)
+     const pt=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3())
+     if(pt&&distance(pt,me)<40)walkTo={x:pt.x,z:pt.z}
+   }
+   pointer=null
+ },{signal})
+ canvas.addEventListener('pointercancel',()=>{pointer=null},{signal})
+ canvas.addEventListener('wheel',e=>{zoom=clamp(zoom+e.deltaY*.001,.69,1.6)},{signal,passive:true})
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();lost()},{signal})
+ const key=(a:string,b:string)=>Number(pressed.has(a)||pressed.has(b))
+ function move(dt:number,stamp:number){
+   let dx=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+stick.x
+   let dz=key('KeyS','ArrowDown')-key('KeyW','ArrowUp')+stick.z
+   if(dx||dz)walkTo=null
+   let mx=dx*Math.cos(yaw)+dz*Math.sin(yaw),mz=dz*Math.cos(yaw)-dx*Math.sin(yaw)
+   if(walkTo){mx=walkTo.x-me.x;mz=walkTo.z-me.z;if(Math.hypot(mx,mz)<.17){walkTo=null;mx=mz=0}}
+   let speed=Math.hypot(mx,mz)
+   const walking=speed>.08&&!flags.paused&&net.state!=='waiting'
+   if(walking){
+     const step=Math.min(4.65*dt,walkTo?speed:100)/speed
+     const cx=me.x+mx*step,cz=me.z+mz*step
+     const startX=me.x,startZ=me.z
+     if(!village.blocked(cx,me.z))me.x=cx
+     if(!village.blocked(me.x,cz))me.z=cz
+     if(me.x===startX&&me.z===startZ)walkTo=null
+     me.a=shortest(me.a+shortest(Math.atan2(mx,mz)-me.a)*(1-Math.exp(-17*dt)))
+     changeAt=stamp+550
+   }
+   if(vy!==0||hop){hop=Math.max(0,hop+vy*dt-7*dt*dt);vy=hop?vy-14*dt:0;changeAt=stamp+500}
+   me.h=hop;me.wave=stamp<waveEnd
+   if(me.wave)changeAt=stamp+350
+   if(stamp-sendTime>(stamp<changeAt?90:2200)){net.move();sendTime=stamp}
+   return walking
+ }
+ const hit=new T.Vector3(),back=new T.Vector3(),target=new T.Vector3()
+ function aim(show:number){
+   camera.fov=portrait?66:54
+   camera.updateProjectionMatrix()
+   let d=(portrait?9.2:4.72)*zoom+show*2.1
+   const tilt=mix(pitch-(portrait?.075:0),-.14,show)
+   back.set(Math.sin(yaw),0,Math.cos(yaw))
+   for(let q=.65;q<d;q+=.33){
+     hit.set(me.x,0,me.z).addScaledVector(back,q)
+     if(village.blocked(hit.x,hit.z)){d=Math.max(1.26,q-.3);break}
+   }
+   target.set(me.x,(portrait?2.83:1.84)+show*.58,me.z)
+   camera.position.copy(target).addScaledVector(back,d*Math.cos(tilt))
+   camera.position.y=Math.max(.73,target.y+d*Math.sin(tilt))
+   camera.lookAt(target);camera.updateMatrixWorld()
+ }
+ function mark(m:Model,id:string,p:Profile,dist:number,friend=false){
+    const tag=m.tag
+    const msg=net.bubbles.get(id)
+    const active=msg&&msg.end>performance.now()
+    if(!flags.labels||!p.name||dist>17||(!active&&dist>10&&!friend)){tag.hidden=true;return}
+    marker.copy(m.avatar.root.position);marker.y+=2.04
+    marker.project(camera)
+    if(marker.z>=1||marker.z<0||Math.abs(marker.x)>1.02){tag.hidden=true;return}
+    const x=(marker.x*.5+.5)*width,y=(-marker.y*.5+.5)*height
+    tag.hidden=false
+    tag.style.transform='translate3d('+Math.round(x)+'px,'+Math.round(y)+'px,0) translate(-50%,-100%)'
+    const name=(friend?'★ ':'')+p.name
+    if(m.name.textContent!==name)m.name.textContent=name
+    const text=active?msg.msg:''
+    if(m.message.textContent!==text)m.message.textContent=text
+ }
+ let last=performance.now(),begin=last
+ function render(stamp:number){
+    frame=requestAnimationFrame(render)
+    if(document.hidden)return
+    const dt=clamp((stamp-last)/1000,.001,.08),t=(stamp-begin)/1000
+    const now=net.now(),sec=(now-midnight)/1000
+    last=stamp
+    if(!statTime)statTime=stamp
+    frames++
+    if(stamp-statTime>2700){
+      const fps=frames*1000/(stamp-statTime)
+      if(fps<29&&quality>.59){quality=Math.max(.55,quality-.17);resize()}
+      else if(fps>53&&quality<1){quality=Math.min(1,quality+.08);resize()}
+      frames=0;statTime=stamp
+    }
+    const walk=move(dt,stamp)
+    const show=flags.free||flags.reduced?0:ease((sec+10)/4)*(1-ease((sec-23)/6))
+    aim(show);budget=2;castPlaced.clear()
+    const self=model('me',net.profile,me.x,me.z,true)!
+    self.avatar.root.position.set(me.x,me.h,me.z)
+    self.avatar.root.rotation.y=me.a
+    self.avatar.update(t,walk,me.wave||(sec>=0&&sec<7))
+    self.shadow.position.set(me.x,.045,me.z)
+    mark(self,net.id,net.profile,0)
+    const sorted=net.players.slice().sort((a,b)=>distance(a,me)-distance(b,me))
+    for(const [i,p] of sorted.entries()){
+      const dist=distance(p,me)
+      if(dist>34)continue
+      castPlaced.add(p.id)
+      const m=model(p.id,p,p.x,p.z,i<(portrait?6:12)&&dist<13)
+      if(!m)continue
+      const root=m.avatar.root
+      const mov=distance(root.position,p)
+      root.position.lerp(marker.set(p.x,p.h,p.z),mov>6?1:1-Math.exp(-10*dt))
+      root.rotation.y+=shortest(p.a-root.rotation.y)*(1-Math.exp(-12*dt))
+      m.avatar.update(t+i,mov>.08,p.wave)
+      m.shadow.position.set(root.position.x,.047,root.position.z)
+      mark(m,p.id,p,dist,p.friend)
+    }
+    for(let i=0;i<locals.length;i++){
+      const p=locals[i]
+      if(i>=Math.max(0,16-net.players.length)||distance(p,me)>26)continue
+      castPlaced.add(p.id)
+      const m=model(p.id,p,p.x,p.z,i<4)
+      if(!m)continue
+      const root=m.avatar.root
+      const walk=i>5&&i!==12
+      const u=t*.46+i
+      const x=p.x+(walk?1.4*Math.sin(u):0),z=p.z+(walk?.95*Math.cos(u):0)
+      if(!village.blocked(x,z))root.position.set(x,0,z)
+      root.rotation.y=walk?u+Math.PI/2:p.a+Math.sin(t*.71+i)*.16
+      m.avatar.update(t+i,walk,(t+i*2.1)%10<2.2)
+      m.shadow.position.set(root.position.x,.04,root.position.z);m.tag.hidden=true
+    }
+    for(const [id,m] of models)if(id!=='me'&&!castPlaced.has(id)){remove(m);models.delete(id)}
+    herd(sec,t);village.update(t,now,dt);fest.update(t,dt,sec,flags.reduced);tickSound(sec)
+    renderer.render(scene,camera)
+    if(take){canvas.toBlob(take,'image/png');take=null}
+ }
+ render(last)
+ return {
+   stick,jump,wave,stop,resize,
+   photo:()=>new Promise<Blob|null>(resolve=>{take=resolve}),
+   warp(x=spawn.x,z=spawn.z){
+      stop()
+      for(let i=0;i<80&&village.blocked(x,z);i++){x+=Math.cos(i*1.1)*.65;z+=Math.sin(i*1.1)*.65}
+      if(village.blocked(x,z))return false
+      me.x=x;me.z=z;me.a=Math.PI
+      yaw=0;pitch=.014;zoom=1;net.move()
+      return true
+   },
+   dispose(){
+     controller.abort();ro.disconnect();cancelAnimationFrame(frame)
+     models.forEach(remove);sheep.forEach(m=>{m.actor.dispose();scene.remove(m.shade)})
+     map.dispose();mat.dispose();geo.dispose();fest.dispose();village.dispose()
+     renderer.dispose();canvas.remove()
+   }
+ }
+}
+

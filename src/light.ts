@@ -1,0 +1,302 @@
+import type { Game } from './game'
+import type { VillageLink } from './link'
+import { tickSound } from './fx'
+import { catalogs, distance, midnight, places, spawn, type Player } from './model'
+import './light.css'
+
+type Settings = { paused:boolean; reduced:boolean; labels:boolean; free:boolean; low:boolean }
+type Point = {x:number; z:number}
+const tau=Math.PI*2
+const clamp=(x:number,min:number,max:number)=>Math.min(max,Math.max(min,x))
+const bound=(a:number)=>clamp(a,-35.8,35.8)
+const coatColors=['#f6b630','#257458','#c92038','#174e3b','#a58ccf','#2c3b65']
+const cream='#fff7e9'
+const ink='#15203c'
+const names=['map','human','animal','object','hats','faces','midnight']
+
+// Project the same world coordinates onto the landmarks in the illustrated map.
+const xWorld=[-36,-20,0,20,36]
+const xImage=[.018,.17,.5,.85,.982]
+const zWorld=[-36,-19,0,8,14,36]
+const zImage=[.026,.195,.423,.544,.669,.969]
+function convert(value:number,from:number[],to:number[]) {
+  let i=0
+  while(i<from.length-2 && value>from[i+1])i++
+  return to[i]+(to[i+1]-to[i])*clamp((value-from[i])/(from[i+1]-from[i]),0,1)
+}
+
+function sheep(ctx:CanvasRenderingContext2D,x:number,y:number,s:number) {
+  ctx.save()
+  ctx.translate(x,y)
+  ctx.scale(s,s)
+  const dot=(x:number,y:number,r:number,c:string)=>{
+    ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,tau);ctx.fill()
+  }
+  ctx.fillStyle='rgba(21,32,60,.28)'
+  ctx.beginPath();ctx.ellipse(0,.407,.38,.067,0,0,tau);ctx.fill()
+  for(const a of [-1,1])dot(.18*a,.32,.085,'#672134')
+  dot(0,0,.4,'#a11b36')
+  for(let i=0;i<11;i++)dot(Math.cos(i*tau/11)*.33,Math.sin(i*tau/11)*.29,.136,i%2?'#e22341':'#c01533')
+  for(const a of [-1,1])dot(.277*a,-.082,.109,'#e49937')
+  dot(0,0,.24,cream)
+  for(const a of [-1,1]){
+    dot(.1*a,-.03,.033,ink)
+    dot(.133*a,.05,.042,'#f88778')
+  }
+  dot(0,.066,.042,'#a11b36');dot(0,.259,.065,'#ffcd4d')
+  ctx.restore()
+}
+
+export function startLight(el:HTMLDivElement,net:VillageLink,flags:Settings):Game {
+  const canvas=document.createElement('canvas')
+  canvas.className='light-stage'
+  canvas.setAttribute('role','img')
+  canvas.tabIndex=0
+  canvas.setAttribute('aria-label','열두시 마을 지도. 방향키나 WASD로 걷거나 이동할 곳을 누르세요. 스페이스바로 점프하고 E로 인사합니다.')
+  const ctx=canvas.getContext('2d',{alpha:false})!
+  const status=document.createElement('div')
+  status.className='light-status'
+  status.setAttribute('role','status')
+  el.append(canvas,status)
+  const images=names.map(name=>{
+    const img=new Image()
+    img.decoding='async'
+    img.src='/'+name+'.webp'
+    return img
+  })
+  const controller=new AbortController()
+  const {signal}=controller
+  const me=net.position
+  let w=1,h=1,mapW=1,mapH=1,left=0,top=0
+  const xy=(p:Point)=>[left+convert(p.x,xWorld,xImage)*mapW,top+convert(p.z,zWorld,zImage)*mapH]
+  let frame=0,last=0,sendAt=0,movingUntil=0,waveUntil=0,velocity=0,nextStatus=0
+  let target:Point|null=null
+  const keys=new Set<string>()
+  const stick={x:0,z:0}
+  const show=(now:number)=>now>=midnight&&now<midnight+30000&&!flags.free
+  function resize(){
+    w=Math.max(1,el.clientWidth);h=Math.max(1,el.clientHeight)
+    const scale=Math.min(devicePixelRatio||1,flags.low?1:1.6,Math.sqrt((flags.low?850000:1600000)/(w*h)))
+    canvas.width=Math.round(w*scale)
+    canvas.height=Math.round(h*scale)
+    ctx.setTransform(scale,0,0,scale,0,0)
+    mapW=Math.max(w,1.777*h)*1.29
+    mapH=mapW/1.777
+  }
+  const observer=new ResizeObserver(resize)
+  observer.observe(el)
+  resize()
+
+  function jump(){
+    if(!flags.paused&&net.state!=='waiting'&&!velocity&&me.h<=0)velocity=5.2
+  }
+  function wave(){if(!flags.paused)waveUntil=performance.now()+2300}
+  function stop(){keys.clear();stick.x=stick.z=0;target=null}
+  function warp(x=spawn.x,z=spawn.z){
+    if(!Number.isFinite(x+z))return false
+    stop()
+    me.x=bound(x);me.z=bound(z);me.a=Math.PI
+    net.move()
+    return true
+  }
+  window.addEventListener('blur',stop,{signal})
+  window.addEventListener('keydown',e=>{
+    if(flags.paused||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return
+    if((e.target as HTMLElement)?.closest('input, textarea, select, button, [contenteditable]'))return
+    if(!['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','Space','KeyE'].includes(e.code))return
+    keys.add(e.code)
+    e.preventDefault()
+    if(!e.repeat&&e.code==='KeyE')wave()
+    if(!e.repeat&&e.code==='Space')jump()
+  },{signal})
+  window.addEventListener('keyup',e=>keys.delete(e.code),{signal})
+  canvas.addEventListener('pointerup',e=>{
+    if(flags.paused||show(net.now())||net.state==='waiting'||!e.isPrimary||e.button!==0)return
+    const rect=canvas.getBoundingClientRect()
+    target={
+      x:bound(convert(((e.clientX-rect.left)*w/rect.width-left)/mapW,xImage,xWorld)),
+      z:bound(convert(((e.clientY-rect.top)*h/rect.height-top)/mapH,zImage,zWorld))
+    }
+  },{signal})
+  const key=(a:string,b:string)=>Number(keys.has(a)||keys.has(b))
+  function move(stamp:number,dt:number){
+    let x=stick.x+key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')
+    let z=stick.z+key('KeyS','ArrowDown')-key('KeyW','ArrowUp')
+    if(Math.hypot(x,z)>.08)target=null
+    if(target){
+      x=target.x-me.x;z=target.z-me.z
+      if(Math.hypot(x,z)<.095){target=null;x=z=0}
+    }
+    const speed=Math.hypot(x,z)
+    if(speed>.08&&!flags.paused&&net.state!=='waiting'&&!show(net.now())){
+      const step=Math.min(4.65*dt,target?speed:100)/speed
+      me.x=bound(me.x+step*x)
+      me.z=bound(me.z+step*z)
+      me.a=Math.atan2(x,z)
+      movingUntil=stamp+350
+    }
+    if(velocity||me.h>0){
+      me.h=Math.max(0,me.h+velocity*dt-7*dt*dt)
+      velocity=me.h?velocity-14*dt:0
+      movingUntil=stamp+350
+    }
+    me.wave=stamp<waveUntil
+    if(me.wave)movingUntil=stamp+350
+    if(stamp>=sendAt||(movingUntil>stamp&&sendAt-stamp>110)){
+      net.move();sendAt=stamp+(movingUntil>stamp?91:2100)
+    }
+  }
+  function label(text:string,x:number,y:number,max:number,background:string,fg:string,size:number){
+    ctx.font='700 '+size+'px system-ui, sans-serif'
+    ctx.textAlign='center';ctx.textBaseline='middle'
+    const width=Math.min(max,ctx.measureText(text).width)+19
+    x=clamp(x,width/2+4,w-width/2-4)
+    ctx.fillStyle=background
+    ctx.beginPath()
+    if(ctx.roundRect)ctx.roundRect(x-width/2,y-size/2-5,width,size+11,(size+11)/2)
+    else ctx.rect(x-width/2,y-size/2-5,width,size+11)
+    ctx.fill()
+    ctx.fillStyle=fg
+    ctx.fillText(text,x,y+1,max)
+  }
+  function portrait(sheet:number,slot:number,x:number,y:number,r:number,border:string) {
+    const img=images[sheet]
+    ctx.fillStyle=cream
+    ctx.beginPath();ctx.arc(x,y,r,0,tau);ctx.fill()
+    if(img?.naturalWidth){
+      const sw=img.naturalWidth/3,sh=img.naturalHeight/2
+      ctx.save();ctx.clip()
+      ctx.drawImage(img,slot%3*sw,Math.floor(slot/3)*sh,sw,sh,x-r,y-r,r*2,r*2)
+      ctx.restore()
+    }
+    ctx.strokeStyle=border;ctx.lineWidth=Math.max(1.5,r*.116);ctx.stroke()
+  }
+  function actor(p:Player,self:boolean,stamp:number,photo:boolean,x:number,y:number){
+    if(x< -50||x>w+50||y< -40||y>h+130)return
+    const near=distance(p,me)<12
+    const r=self?(w<550?28:35):p.friend?25:near?21:13
+    const center=y-r-p.h*(flags.reduced?4:19)
+    ctx.fillStyle='rgba(20,22,55,.35)'
+    ctx.beginPath();ctx.ellipse(x,y+1,r*.84,r*.22,0,0,tau);ctx.fill()
+    portrait(1+Math.floor(p.body/6),p.body%6,x,center,r,coatColors[p.coat])
+    if(self||p.friend||near){
+      portrait(4,p.hat,x-.78*r,center-.66*r,r*.38,cream)
+      portrait(5,p.face,x+.8*r,center+.51*r,r*.37,cream)
+    }
+    if(p.wave){
+      ctx.save();ctx.translate(x+r,center-r*.77)
+      if(!flags.reduced)ctx.rotate(.36*Math.sin(stamp*.016))
+      ctx.font='24px sans-serif';ctx.textAlign='center';ctx.fillText('👋',0,0)
+      ctx.restore()
+    }
+    if(photo||!flags.labels)return
+    const bubble=net.bubbles.get(p.id)
+    const spoken=bubble&&bubble.end>stamp
+    if(!self&&!p.friend&&!near&&!spoken)return
+    const labelY=center-r-20
+    label((p.friend?'★ ':'')+p.name,x,labelY,134,self?'#08695e':ink,cream,13)
+    if(spoken){
+      const words=Array.from(bubble.msg)
+      const first=words.slice(0,20).join('')
+      const more=words.length>20?words.slice(20,40).join('')+(words.length>40?'…':''):''
+      const max=Math.min(w-48,239)
+      label(first,x,labelY-(more?60:31),max,cream,ink,15)
+      if(more)label(more,x,labelY-31,max,cream,ink,15)
+    }
+  }
+  function paint(stamp:number,now:number,photo=false){
+    const sec=(now-midnight)/1000
+    ctx.fillStyle='#162341';ctx.fillRect(0,0,w,h)
+    const card=images[6]
+    if(show(now)&&card.naturalWidth){
+      // Keep the entire greeting and the sheep visible, even on narrow phones.
+      const aspect=card.naturalWidth/card.naturalHeight
+      const cw=Math.min(w*1.3,aspect*h)
+      const ch=cw/aspect
+      ctx.drawImage(card,(w-cw)/2,(h-ch)/2,cw,ch)
+      return
+    }
+    const mx=convert(me.x,xWorld,xImage)*mapW,mz=convert(me.z,zWorld,zImage)*mapH
+    left=clamp(w*.5-mx,w-mapW-65,65)
+    top=clamp(h*.57-mz,h-mapH-106,114)
+    const map=images[0]
+    if(map.naturalWidth){
+      if(left>0||top>0||left+mapW<w||top+mapH<h){
+        ctx.drawImage(map,(w-mapW)/2,(h-mapH)/2,mapW,mapH)
+        ctx.fillStyle='rgba(14,25,52,.78)'
+        ctx.fillRect(0,0,w,h)
+      }
+      ctx.drawImage(map,left,top,mapW,mapH)
+    }
+    if(target&&!photo){
+      const [x,y]=xy(target)
+      ctx.beginPath();ctx.arc(x,y,12,0,tau)
+      ctx.strokeStyle='#ffc047';ctx.lineWidth=4;ctx.stroke()
+    }
+    if(sec>=30){
+      for(let i=0;i<6;i++){
+        const t=(sec-30)*.157-.29*i
+        const [x,z]=xy({x:10+11*Math.cos(t),z:10+5*Math.sin(2*t+.31*i)})
+        sheep(ctx,x,z-(flags.reduced?0:Math.abs(Math.sin(t*25))*4),36)
+      }
+    }
+    const [cx,cy]=xy(me)
+    // Guests can share a spawn point. Spread their map pins, leaving world coordinates intact.
+    let group=0
+    for(const player of net.players){
+      let [x,y]=xy(player)
+      if(Math.hypot(x-cx,y-cy)<72){
+        const pos=group++
+        const r=89+Math.floor(pos/6)*44
+        const a=(pos%2?Math.PI:0)+[0,1,-1][Math.floor(pos/2)%3]
+        x=clamp(cx+r*Math.cos(a),25,w-25)
+        y=clamp(cy+r*Math.sin(a),94,h-20)
+        if(pos>=12){
+          ctx.fillStyle=coatColors[player.coat]
+          ctx.beginPath();ctx.arc(x,y,5,0,tau);ctx.fill()
+          continue
+        }
+      }
+      actor(player,false,stamp,photo,x,y)
+    }
+    actor({...net.profile,...me,id:net.id,friend:false},true,stamp,photo,cx,cy)
+  }
+  function updateStatus(now:number) {
+    const nearest=places.reduce((a,b)=>distance(a,me)<distance(b,me)?a:b)
+    const names=net.players.filter(p=>distance(p,me)<15).slice(0,5).map(p=>p.name)
+    const text=show(now)?'새해 복 많이 받으세요! 불꽃놀이 관람 중입니다.':
+      [nearest.name+' 근처',net.profile.name,catalogs[Math.floor(net.profile.body/6)][net.profile.body%6],
+        names.length?'주변 사람 '+names.join(', '):''].filter(Boolean).join('. ')
+    if(status.textContent!==text)status.textContent=text
+  }
+  function render(stamp:number){
+    frame=requestAnimationFrame(render)
+    if(document.hidden||stamp-last<32)return
+    const dt=Math.min(.08,(stamp-last)/1000)
+    last=stamp
+    const now=net.now()
+    move(stamp,dt)
+    if(stamp>=nextStatus){updateStatus(now);nextStatus=stamp+2400}
+    tickSound((now-midnight)/1000)
+    paint(stamp,now)
+  }
+  render(performance.now())
+  return {
+    stick,jump,wave,stop,warp,resize,
+    photo:()=>new Promise<Blob|null>(resolve=>{
+      const stamp=performance.now(),now=net.now()
+      paint(stamp,now,true)
+      canvas.toBlob(resolve,'image/png')
+      paint(stamp,now)
+    }),
+    dispose(){
+      stop()
+      controller.abort()
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+      status.remove()
+      canvas.remove()
+    }
+  }
+}
+

@@ -1,0 +1,33 @@
+export type Profile = { name:string; body:number; hat:number; coat:number; face:number }
+export type Position = { x:number; z:number; a:number; h:number; wave:boolean }
+export type Player = Profile & Position & { id:string; friend:boolean; follow?:boolean }
+export type Message = {id:string;from:string; name:string; text:string; party:boolean; at:number}
+export const midnight=Date.UTC(2026,11,31,15,0,0)
+export const catalogs:string[][]=[
+ ['루이','테오','도윤','겨울','소라','로지'],
+ ['눈토끼','치즈 고양이','여우','북극곰','펭귄','순록'],
+ ['코코아 잔','선물 상자','트리','금방울','진저브레드','양말'],
+ ['빨간 비니','산타 모자','초록 베레모','군밤 모자','별 실크햇','눈꽃 버킷햇'],
+ ['노란 떡볶이 코트','숲빛 코트','산타 코트','눈꽃 니트','라일락 패딩','별밤 턱시도'],
+ ['미소','활짝','윙크','까르르','깜짝','하트 눈']
+]
+const letters=new Intl.Segmenter('ko',{granularity:'grapheme'})
+export const nameLength=(s:string)=>Array.from(letters.segment(s.trim())).length
+export const validName=(s:string)=>s.length<512&&nameLength(s)>=2&&nameLength(s)<=10&&!/[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u.test(s)&&/[^\p{Cf}\s]/u.test(s)
+export const validProfile=(p:Profile)=> p && typeof p.name==='string' && validName(p.name) && [p.body,p.hat,p.coat,p.face].every((x,i)=>Number.isInteger(x)&&x>=0&&x<(i?6:18))
+export const lookKey=(p:Profile)=>[p.body,p.hat,p.coat,p.face].join(':')
+export const initial:Profile={name:'눈송이',body:6,hat:0,coat:0,face:1}
+export const spawn:Position={x:0,z:8,a:Math.PI,h:0,wave:false}
+export const places=[
+ {name:'시계탑 광장', x:0,z:8,px:50,py:48},
+ {name:'별빛 빙판',x:-20,z:-19,px:17,py:20},
+ {name:'겨울 장터',x:-20,z:14,px:17,py:68},
+ {name:'소원 언덕',x:20,z:-18,px:85,py:16},
+ {name:'양떼 들판',x:20,z:14,px:84,py:57}
+]
+export function distance(a:Pick<Position,'x'|'z'>,b:Pick<Position,'x'|'z'>) {return Math.hypot(a.x-b.x,a.z-b.z)}
+export const timeText=(ms:number)=>{
+ if(ms<=0)return '2027'
+ const s=Math.ceil(ms/1000)
+ return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(t=>String(t).padStart(2,'0')).join(':')
+}

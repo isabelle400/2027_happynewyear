@@ -1,0 +1,77 @@
+@font-face{font-family:Jua;src:url(/Jua.ttf) format('truetype');font-display:swap}
+@font-face{font-family:Fredoka;src:url(/Fredoka.ttf) format('truetype');font-weight:300 700;font-display:swap}
+:root{--night:#101a38;--crimson:#d73140;--milk:#fffaef;--gold:#ffd273;--ink:#212d48;--pine:#08695e;font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;color:var(--milk);word-break:keep-all;overscroll-behavior:none}
+*{box-sizing:border-box}
+body,h1,h2,p{margin:0}
+button,input,a{font:inherit;color:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button{background:none;cursor:pointer;border:0;padding:0;transition:transform .16s ease,background-color .16s}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #efac26;outline-offset:3px}
+button:active{transform:scale(.96)}
+button svg,a svg{flex-shrink:0}
+@media(hover:hover){button:hover:not(:disabled),a.cta:hover{filter:brightness(1.09);translate:0 -1px}}
+.intro,.load,.plaza{position:fixed;inset:0;isolation:isolate;overflow:hidden}
+.intro{background:#0c183c}
+.intro-bg,.flakes{position:absolute;inset:0;pointer-events:none}
+.intro-bg{background:center/cover no-repeat url('/start.webp');z-index:-2}
+.flakes{opacity:.68;background-image:radial-gradient(1.7px 1.7px at 38px 154px,#fff,transparent),radial-gradient(2px 2px at 238px 55px,#fffbef,transparent),radial-gradient(2.7px 2.7px at 174px 131px,#fff,transparent);background-size:285px 285px,365px 365px,427px 427px;animation:drift 17s linear infinite;z-index:-1}
+@keyframes drift{to{background-position:0 285px,0 365px,0 427px}}
+.invite{position:absolute;left:6.5vw;top:48%;transform:translateY(-50%);font:400 min(1vw,1.94dvh) Jua,sans-serif;text-shadow:0 .13em .5em #09102c7a}
+.event-date,.circle,.subpill,.cta,.cross,.plain{display:inline-flex;align-items:center;justify-content:center}
+.event-date{font:600 1.62em Fredoka,sans-serif;gap:.55em;letter-spacing:.015em}
+.event-date img{width:1.57em;height:1.57em}
+.event-date svg{color:var(--gold);width:1em}
+.invite h1{color:var(--milk);position:relative;font:400 7.05em/1.13 Jua,sans-serif;letter-spacing:.006em;margin:.16em 0 .23em -.035em;width:max-content;text-shadow:0 .055em #8e3439,0 .09em .24em #0a1339}
+.invite h1:before,.invite h1:after{content:'✦';color:var(--gold);font:.35em/1 sans-serif;position:absolute;right:-.83em;top:-.23em;text-shadow:0 0 .55em #ffbc3866}
+.invite h1:before{font-size:.24em;left:-.85em;top:.6em;right:auto}
+.invite h2{font:400 2em Jua,sans-serif}
+.invite p{margin-top:.68em;font-size:1.32em;color:#f3f5ff;font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;font-weight:500}
+.launch{margin-top:4.6em;display:flex;flex-direction:column;align-items:flex-start;gap:2.1em}
+.cta,.subpill,.circle{border-radius:100px;white-space:nowrap;line-height:1;text-decoration:none}
+.cta{background:var(--crimson);color:#fff;gap:.58em;box-shadow:0 .16em #962438,0 .34em .72em #150f3620;font:400 22px Jua;padding:.72em 1.25em}
+.cta svg{width:1em;height:1em;stroke-width:2.6}
+.launch .cta{font-size:2.03em;min-width:10.8em}
+.subpill,.circle{background:rgba(10,21,50,.89);box-shadow:0 3px 9px #080b231f;color:#fff}
+.subpill{font:400 17px Jua;padding:.68em 1.3em;gap:.58em}
+.subpill svg{width:1.16em;height:1.16em;color:var(--gold)}
+.launch .subpill{font-size:1.35em}
+.circle{width:clamp(42px,3.65vw,62px);aspect-ratio:1}
+.circle svg{width:53%;height:53%}
+.intro-mute{position:absolute;top:max(env(safe-area-inset-top),3.75vh);right:2.7vw}
+.scrim,.load{display:grid;place-items:center}
+.scrim{position:fixed;inset:0;z-index:35;padding:16px;background:#060f2e80;backdrop-filter:blur(6px)}
+.paper{position:relative;max-height:calc(100dvh - 32px);overflow:auto;background:var(--milk);color:var(--ink);box-shadow:0 7px #142244aa,0 19px 55px #080f3355;border-radius:30px;padding:34px;width:min(445px,100%);text-shadow:none}
+.paper h2{font:400 30px Jua;line-height:1.15;margin:0 30px 18px 0}
+.paper p{font-size:15px;line-height:1.65;color:#52617c;margin:13px 0}
+.paper p[role=alert],.leave{color:#af2635}
+.paper .cta{width:100%;margin:12px 0}
+.cross{position:absolute;right:20px;top:20px;width:38px;height:38px;border-radius:50%;background:#ece6dc}
+.plain{gap:9px;width:100%;padding:13px 0;font:400 19px Jua}
+.code-input{display:block;width:100%;color:var(--pine);background:white;text-align:center;letter-spacing:.13em;font:600 27px Fredoka,Jua;border:2px solid #e1dbcf;border-radius:18px;padding:14px;margin:21px 0 15px}
+.load{background:var(--night);align-content:center;gap:20px;font:400 25px Jua;z-index:50}
+.load svg{color:var(--gold);animation:pulse 1.5s ease infinite}
+@keyframes pulse{50%{opacity:.45;transform:scale(.93)}}
+@media(max-aspect-ratio:1.43/1) and (min-aspect-ratio:1/1){
+.intro-bg{background-position:61% 50%}
+.intro-bg:before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#0a144aa1,transparent 52%)}
+.invite{left:5vw;top:41%;font-size:1.12vw}
+.launch{margin-top:3.6em}
+.launch .subpill{font-size:1.62em}}
+@media(max-aspect-ratio:1/1){
+.intro-bg{background-size:auto 100%;background-position:right center;top:31%;bottom:5%}
+.intro-bg:before{content:'';position:absolute;inset:-5px 0;background:linear-gradient(#0c183c 0%,#0c183c99 11%,transparent 31%,transparent 63%,#0c183c 100%)}
+.invite{inset:max(8dvh,env(safe-area-inset-top)) 0 max(5dvh,env(safe-area-inset-bottom));transform:none;text-align:center;font-size:min(2vw,1.06dvh)}
+.invite h1{margin:.24em auto .17em;font-size:8.1em}
+.invite h2{font-size:2.43em}
+.invite p{font-size:1.78em}
+.event-date{font-size:1.95em}
+.intro-mute{right:14px;top:max(14px,env(safe-area-inset-top));z-index:5}
+.launch{position:absolute;bottom:0;left:0;right:0;align-items:center;gap:2.25em}
+.launch .cta{font-size:min(2.78dvh,6.15vw);min-width:min(76vw,330px)}
+.launch .subpill{font-size:min(2.06dvh,4.6vw);background:#0a1438c4}}
+@media(max-aspect-ratio:0.68/1){.intro-bg{top:34%;bottom:13%;background-size:auto 100%;background-position:92% center}}
+@media(max-aspect-ratio:0.53/1){.intro-bg{top:36%;bottom:16%;background-position:94% center}}
+@media(max-height:600px) and (orientation:landscape){.invite{font-size:min(1.11vw,1.88dvh)}.launch .subpill,.invite p{font-size:max(12px,1.5em)}}
+@media(max-width:520px){.paper{padding:26px 22px}.paper h2{font-size:26px}.cross{top:17px;right:17px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
